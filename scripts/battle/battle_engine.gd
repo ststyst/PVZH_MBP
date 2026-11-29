@@ -1112,9 +1112,8 @@ func play_card(side: String, hand_index: int, target: Dictionary = {}) -> Dictio
 					_fire_event("evolved", evolved_entity)
 			return _finish_card_play(card)
 		if mounted_from != null:
-			var base_attack: int = mounted_from.attack
-			var base_health: int = mounted_from.health
-			var base_shield: int = mounted_from.shield
+			# 底座被放置实体：只移除底座并触发它的 mounted 能力；
+			# 新实体**不继承**底座的攻击/生命/防御（2026-11-29 按需求移除）。
 			var base_card: CardData = mounted_from.card
 			var base_side: String = mounted_from.side
 			var base_column: int = mounted_from.column
@@ -1122,10 +1121,6 @@ func play_card(side: String, hand_index: int, target: Dictionary = {}) -> Dictio
 			var mounted_entity: BattleEntity = summon_card(
 				side, card, column, slot, instance.attack_bonus
 			)
-			mounted_entity.attack += base_attack
-			mounted_entity.max_health += base_health
-			mounted_entity.health += base_health
-			mounted_entity.shield += base_shield
 			mounted_entity.apply_instance_keywords(instance)
 			_apply_instance_stats(mounted_entity, instance)
 			if not mounted_entity.has_buff("buried"):

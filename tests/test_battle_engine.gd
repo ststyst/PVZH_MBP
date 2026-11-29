@@ -1562,7 +1562,7 @@ func test_evolve_play_and_filter() -> void:
 	assert_eq(state.marker_count("evolved"), 1, "进化筛选匹配时应触发后续效果")
 
 
-func test_base_mount_transfers_stats_and_runs_ability() -> void:
+func test_base_mount_runs_ability_without_transferring_stats() -> void:
 	var engine: BattleEngine = _started_engine()
 	var base_card: CardData = _make_test_card(
 		"pvzh:test_base",
@@ -1585,9 +1585,11 @@ func test_base_mount_transfers_stats_and_runs_ability() -> void:
 	assert_false(base_entity.alive, "放置到基地上时基地应被移除")
 	var mounted: BattleEntity = engine._entity_at(0, "p", 0)
 	assert_true(mounted != null)
-	assert_eq(mounted.attack, 3, "骑乘实体应继承基地攻击")
-	assert_eq(mounted.health, 6, "骑乘实体应继承基地生命")
-	assert_eq(mounted.shield, 1, "骑乘实体应继承基地防御")
+	# 2026-11-29：底座不再把自身数值转给新实体，新实体保持自己的攻击/生命/防御。
+	assert_eq(mounted.attack, 1, "骑乘实体不应继承基地攻击")
+	assert_eq(mounted.health, 2, "骑乘实体不应继承基地生命")
+	assert_eq(mounted.max_health, 2, "骑乘实体不应继承基地生命上限")
+	assert_eq(mounted.shield, 0, "骑乘实体不应继承基地防御")
 	assert_true(mounted.is_frozen(), "基地的 mounted 能力应能指定新实体")
 	assert_eq(state.marker_count("mounted"), 1)
 
