@@ -437,16 +437,45 @@ damage == 0 = 未造成有效伤害
 
 ### 标志物
 
-- 标志物只存储在玩家英雄上
-- 名称不注册，允许任意字符串
-- 数量可以为负数
-- `add_marker` / `remove_marker` 默认作用于施放者英雄，第 3 个参数可指定 `hero` / `enemy_hero`
-- `marker_count` 查询施放者英雄，第 2 个参数可指定查询目标
-- 标志物不会自动消耗
-- 内置标志物：
-  - `fatigue` 疲劳：牌库为空仍抽牌时 +1；回合开始按层数对英雄造成伤害
-  - `军阀点数`：该阵营手牌中的实体牌实时获得等同层数的攻击力与生命值加成（打出时结算进实体）
-  - `中止抽牌`：该阵营层数 > 0 时，本回合阶段内的 `draw_cards`、`draw_matching_cards`、创造牌到手牌全部失败；创造到牌库/牌库顶、充能护盾超能力、弹回回手、疲劳不受影响；每个回合阶段结束时清零，但**特殊回合阶段结束时不清零**（保留到下一个非特殊阶段结束）；若特殊回合结束后补结算回合结束阶段，该阶段属于非特殊阶段，结束时照常清零
+标志物是**挂在玩家英雄身上**的通用计数器，与实体 Buff 是两套系统：
+
+- 存储：`BattlePlayerState.markers`（名称 → 整数），每方各一份；只挂在**英雄**上，不占实体位置、没有持续时间。
+- 名称不注册，允许任意字符串；数量可以为负；**不会自动消耗**，只能由效果 `remove_marker` 或引擎自己的清理规则归零。
+- 读写：
+  - DSL：`add_marker(name, amount[, target])` / `remove_marker(name, amount[, target])` / `marker_count(name[, target])`；缺省施放者英雄；`target` 可为 `hero` / `enemy_hero` / 任意实体句柄（按所属阵营取英雄）。
+  - 引擎：`get_markers(side)` 取快照；`is_draw_blocked(side)`、`warlord_hand_bonus(side)`、`clear_draw_block_markers()`。
+- 界面：`add_marker` 会发 `changed`（可能影响手牌数值显示）；标志物本身**没有自动角标**，需要展示时由 UI 读取。
+
+#### 内置标志物
+
+| 名称（代码常量） | 施加 | 效果 | 清理 |
+|---|---|---|---|
+| `fatigue`（`MARKER_FATIGUE`，疲劳） | 牌库为空导致 `draw_cards` / `draw_matching_cards` 抽牌失败时各 +1；手牌已满、被“中止抽牌”挡下的失败**不加** | 回合开始（含首回合）对己方英雄造成等同层数的伤害，走 `damage_hero`：守护实体会代替英雄承受，护盾/免疫/必中规则照常 | 不自动减少 |
+| `中止抽牌`（`MARKER_DRAW_BLOCK`） | 卡牌效果 `add_marker('中止抽牌', n)`（如伞花） | 层数 > 0 时：`draw_cards`、`draw_matching_cards`、`add_random_cards_to_hand` 全部失败（不扣牌、不加疲劳）；**不**影响创造到牌库/牌库顶、超能力发放、弹回手牌、`put_hand_card_on_deck_top`、疲劳伤害 | 每个**非特殊**阶段结束时清零（z/p 出牌、锦囊、战斗、回合结束）；特殊回合阶段结束**不清零**；若特殊回合结束后补结算回合结束阶段，该阶段结束照常清零。`clear_draw_block_markers()` 只把 >0 置 0，负值保留 |
+| `军阀点数`（`MARKER_WARLORD`） | 卡牌效果 `add_marker('军阀点数', n)` | 该阵营**手牌中的实体牌**实时获得等同层数的攻击/生命加成（界面显示走 `get_display_stats`；`effective_hand_attack` 只含实例加成、不含军阀点数）；打出时把层数加进实体攻击与生命上限（攻击下限 0、生命上限下限 1），当前生命按上限钳制 | 不自动减少；层数可为负，按上述规则钳制 |
+
+#### 自定义标志物（含未来新增）
+
+1. **卡牌自己维护**：直接用任意字符串 + `add_marker` / `remove_marker` / `marker_count`，不需要改代码；但要把名称、含义、施加者、是否可负、清理规则登记到本文「标志物」小节（内置表下方补一行自定义，或单独列一小表）。
+2. **需要引擎读取**（像疲劳 / 中止抽牌 / 军阀点数）：在 `battle_engine.gd` 加 `MARKER_*` 常量与读写点，并明确：
+   - 存在哪一方（施放者 / 敌方 / 双方）；
+   - 叠加规则（正负、上限、是否自动消耗）；
+   - 清理时机（哪个阶段 / 回合结束 / 永不）；
+   - 是否影响手牌显示或 UI（必要时 `add_marker` 后发 `changed`、给界面加角标）；
+   - 测试用例、本文登记、`docs/EffectDsl.md` §10 同步。
+3. 命名建议：内置用固定常量；卡牌自定义用稳定短名，避免与内置重名。
+
+```text
+# 卡牌自定义计数
+when ally_die:
+	add_marker("死亡计数", 1)
+if marker_count("死亡计数") >= 3:
+	draw_cards(1)
+
+# 给敌方英雄上标记，并可消耗
+add_marker("压力", 2, enemy_hero)
+remove_marker("压力", 1, enemy_hero)
+```
 
 ### 临时 Buff（卡牌能力）
 
@@ -651,7 +680,23 @@ deal_damage(entities_matching(enemy_entities, "keyword == 'frost'"), 1)
 - **`frozen_tombstone` 冻结墓碑**：只在揭示流程里消费；顺序为移除 `buried` → 移除本 Debuff → 施加 `frozen` → `tombstone_reveal` → `enter`。
 - **`temp_<词缀>` 临时词缀**：`add_buff` 同时累加 `temporary_keyword_bonus`，`has_keyword` / `keyword_value_for` 把临时数值叠加到词缀上；环境按列记录授予层数，实体离开该列或环境被替换时按层移除。
 
-### 仍保留的口径
+### 墓碑结算流程（`tombstone` / `buried`）
+
+1. **埋入**：带 `tombstone` 词缀的实体召唤/打出时，`_apply_enter_keywords` 先施加 `buried`（1 层）并触发 `tombstone_enter`；随后 `play_card` 检测到 `buried` 会**跳过 `enter`**（延迟入场模式同理，选完目标后仍因 buried 跳过）。
+2. **墓碑期间**：`damage_entity` 返回 0、`can_target` 为 false；对敌方隐藏身份与数值（属性显示为 `buried`），己方已花费费用通过 `hidden_energy_spent` 隐藏。
+3. **揭示时机**：Z 方锦囊与环境阶段**开始时**（先派发 `spell_phase_start` 事件，再执行 `_reveal_tombstones()`）。所有墓碑按**列号升序**处理，同一列按实体创建顺序；每个墓碑依次：
+   - 移除 `buried`；
+   - 若有 `frozen_tombstone`：移除该 Debuff，并施加 `frozen`（1 层）；
+   - 触发 `tombstone_reveal`；
+   - 触发 `enter`。
+4. **收尾**：全部揭示后清空双方 `hidden_energy_spent`，再统一结算死亡；揭示前已经死亡/离场的实体不会揭示，揭示过程中产生的死亡也统一到这次结算。
+5. **与其它系统的交互**：
+   - 墓碑仍占位（计入 `entities`、按列查询会返回），可被 `destroy` 等消灭效果处理，但不可被伤害/指定、不能攻击，也不会被选为普通攻击目标（该列只剩墓碑时攻击者会打英雄）；`force_attack` 对墓碑失败；
+   - 手动 `apply_buff(target, 'buried')` 也能埋入，但**不会**触发 `tombstone_enter`；
+   - `shuffle_buried_positions(hero)` 直接交换 (列, 格位)，不触发 `position_changed`，也只对该阵营的墓碑生效（≥2 个才有变化）。
+6. **伪代码写法**见 `docs/EffectDsl.md` §3.4：`when tombstone_enter` / `when tombstone_reveal` / `when enter`、`buried_entities` / `all_buried` / `buried_in_column` / `buried_in_columns`、`frozen_tombstone`、`shuffle_buried_positions`。
+
+
 
 以下行为经确认保留，不是缺陷：
 

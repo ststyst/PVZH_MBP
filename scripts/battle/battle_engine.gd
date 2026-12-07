@@ -3425,7 +3425,7 @@ func _combat_column(column: int) -> void:
 	for attacker: BattleEntity in attackers:
 		if winner != "":
 			return
-		if not attacker.alive or attacker.is_frozen() or _attack_power(attacker) < 1:
+		if not attacker.alive or attacker.is_frozen() or attacker.is_buried() or _attack_power(attacker) < 1:
 			continue
 		_execute_attack_action(attacker, false)
 	_flush_column_deaths(column)
@@ -3453,6 +3453,8 @@ func _choose_attack_target_in_column(attacker: BattleEntity, column: int) -> Var
 	for entity: BattleEntity in entities:
 		if not entity.is_alive() or entity.side == attacker.side or entity.column != column:
 			continue
+		if entity.is_buried():
+			continue
 		if front_target == null or entity.slot < front_target.slot:
 			front_target = entity
 	if front_target != null:
@@ -3463,7 +3465,7 @@ func _choose_attack_target_in_column(attacker: BattleEntity, column: int) -> Var
 func _execute_attack_action(attacker: BattleEntity, extra_attack: bool) -> void:
 	if _battle_over():
 		return
-	if attacker == null or not attacker.alive or attacker.is_frozen() or _attack_power(attacker) < 1:
+	if attacker == null or not attacker.alive or attacker.is_frozen() or attacker.is_buried() or _attack_power(attacker) < 1:
 		return
 	# 内鬼：攻击动作一开始先对自己英雄造成伤害；攻击未能发生（冰冻/攻击力不足）时不触发。
 	var mole_value: int = attacker.keyword_value("mole")
@@ -3574,7 +3576,7 @@ func _execute_wide_attack(attacker: BattleEntity, extra_attack: bool) -> void:
 
 
 func force_entity_attack(attacker: BattleEntity) -> bool:
-	if _battle_over() or attacker == null or not attacker.alive or attacker.is_frozen() or _attack_power(attacker) < 1:
+	if _battle_over() or attacker == null or not attacker.alive or attacker.is_frozen() or attacker.is_buried() or _attack_power(attacker) < 1:
 		return false
 	_execute_attack_action(attacker, true)
 	_flush_column_deaths(attacker.column)

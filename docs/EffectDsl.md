@@ -182,7 +182,7 @@ double_death_effects()
 
 ## 3. 事件（`when`）
 
-### 3.1 事件全表（28 个）
+### 3.1 事件全表（38 个）
 
 | 事件 | 触发时机 | `event` 指向 | 备注 |
 |---|---|---|---|
@@ -244,6 +244,74 @@ when hero_damaged(side == 'ally'):
 - 有效伤害在结算过程中先记录、稍后统一触发 `damage_dealt`（`_flush_damage_dealt`）；`damage_targets` 里可能包含已被消灭的实体（效果里用 `is_entity` / `alive` 语义时自行判断）。
 - 同一事件多个监听者按实体列表顺序执行；监听者执行中新增的实体不会在本轮事件里重复触发。
 
+### 3.4 墓碑（`tombstone` / `buried`）完整写法
+
+**生命周期**（对应 `docs/BattleRules.md`「墓碑」小节）：
+
+1. 实体带 `tombstone` 词缀入场：`summon_card` 先结算入场词缀 → 施加 `buried`（1 层）→ 触发 `tombstone_enter`；**此时不触发 `enter`**。
+2. 墓碑存在期间：`damage_entity` 返回 0、`can_target` 为 false；对手看不到实体信息（属性显示为 `buried`），只看到己方已花费费用（`hidden_energy_spent`）。
+3. Z 方锦囊与环境阶段**开始时**（`spell_phase_start` 之后）统一揭示：所有墓碑按**列号升序**逐个处理；每个墓碑依次：
+   - 移除 `buried`；
+   - 若带 `frozen_tombstone`：移除该 Debuff，并施加 `frozen`（1 层）；
+   - 触发 `tombstone_reveal`；
+   - 触发 `enter`。
+4. 全部揭示完后清空双方的隐藏费用显示，再统一结算死亡；揭示前已经死亡/离场的实体不会揭示。
+
+**CSV 示例**（`keywords` 里写 `tombstone`）：
+
+```csv
+english_name,chinese_name,kind,cost,attack,health,shield,class,rarity,keywords,tribes,ability,description,deck_includable,art_path,animation
+grave_filler,掘墓人,entity,3,2,2,0,guardian,unknown,tombstone,root,"when tombstone_enter: draw_cards(1)",,1,,
+```
+
+**能力示例**（三个事件各一段；每个事件块内要用 `chosen` 必须在本块里 `choose`）：
+
+```text
+# 埋入时（尚未入场，不触发 enter；可以抽牌、给标记等）
+when tombstone_enter:
+	draw_cards(1)
+
+# 揭示时（先于 enter；此时 buried 已移除，可正常成为目标/结算）
+when tombstone_reveal:
+	deal_damage(all_enemies, 1)
+	apply_buff(self, "invincible")
+
+# 揭示后的正式入场（tombstone_reveal 之后）
+when enter:
+	gain_energy(1)
+
+# 给自己挂“冻结墓碑”：揭示时先获得 frozen 再走入场结算
+when tombstone_enter:
+	apply_buff(self, "frozen_tombstone")
+```
+
+**墓碑相关查询/选择器**：
+
+```text
+# 我方所有墓碑（对方不可见，只能由己方效果使用）
+for_each(buried_entities) as e:
+	buff_stats(e, 1, 1)
+
+# 双方所有墓碑（例如全场清墓）
+for_each(all_buried) as e:
+	destroy(e)
+
+# 基准列上的墓碑（含敌方）；适合“本列有墓碑时”
+for_each(buried_in_column) as e:
+	draw_cards(1)
+
+# 相对基准列的范围内、指定阵营的墓碑
+for_each(buried_in_columns('enemy', -1, 1)) as e:
+	deal_damage(e, 1)
+
+# 打乱我方墓碑的位置（≥2 个才生效；直接交换 列/格位，不触发 position_changed）
+shuffle_buried_positions(hero)
+```
+
+- `tombstone_enter` 触发时实体**已经在场上**（占位、会被 `entities_in_column` 等查询算进去），只是 `enter` 还没发生。
+- 只有「带 `tombstone` 词缀入场」会自动触发 `tombstone_enter`；用 `apply_buff(target, 'buried')` 手动埋入**不**触发它（需要时自己在同一效果里补处理）。
+- 墓碑不能攻击、不能被伤害/指定，也不会被选为普通攻击目标（该列只剩墓碑时攻击者打英雄）；`force_attack` 对墓碑失败；消灭类效果（`destroy`）仍可选中墓碑（用于清墓）。
+
 ---
 
 ## 4. 原语目录（按用途分类）
@@ -276,7 +344,7 @@ when hero_damaged(side == 'ally'):
 | `temp_buff(target, attack, health, shield[, keyword[, keyword_value]])` | 目标、三项增益、可选词缀 | 临时增益，**回合结束时整体移除**；与环境/持久增益分别记账 |
 | `gain_attack(amount)` | 数值 | 修改**当前卡牌实例**的攻击（手牌/牌库被动用），打出后折进实体 |
 | `reduce_cost(amount)` | 数值 | 修改当前卡牌实例的费用（最低 0，手牌被动用） |
-| `force_attack(target)` | 实体 | 让该实体按当前列目标额外攻击一次（冰冻时失败） |
+| `force_attack(target)` | 实体 | 让该实体按当前列目标额外攻击一次（冰冻/墓碑时失败） |
 
 ### 4.3 召唤
 
@@ -465,7 +533,7 @@ deal_damage(entities_matching(enemy_entities, "keyword == 'frost' and cost <= 3"
 
 ## 7. 读取实体与场地信息（事实与查询）
 
-### 7.1 查询函数（可出现在表达式里，31 个）
+### 7.1 查询函数（可出现在表达式里，93 个）
 
 | 查询 | 参数 | 说明 |
 |---|---|---|
@@ -567,7 +635,7 @@ apply_buff(lowest(all_enemies, "cost"), "frozen")
 | `hunt` | 捕猎 | 否 | 敌方实体入场时尝试移动到该实体所在列 |
 | `amphibious` | 两栖 | 否 | 可在水池等要求两栖的环境位置打出或移动 |
 | `debuff_immune` | 免疫负面 | 否 | 不会获得 Debuff |
-| `tombstone` | 墓碑 | 否 | 入场时埋入墓碑；Z 方锦囊阶段结束时按列揭示并结算入场 |
+| `tombstone` | 墓碑 | 否 | 入场时埋入墓碑；Z 方锦囊阶段**开始**时按列揭示并结算入场 |
 | `invisible` | 隐形 | 是 | 数值 > 0 时免疫不带必中的伤害；回合结束数值 -1 |
 | `triple_strike` | 三连打 | 否 | 攻击时依次攻击左列、自身列、右列；不合法列跳过 |
 | `frost` | 寒霜 | 否 | 伤害类型增加冰冻攻击；命中实体获得冰冻 Debuff |
@@ -604,24 +672,62 @@ apply_buff(lowest(all_enemies, "cost"), "frozen")
 
 ---
 
-## 10. 标志物
+## 10. 标志物（Marker）
 
-- 标志物只存储在**玩家英雄**上；名称不注册，任意字符串；数量可以为负。
-- `add_marker(name, amount[, target])` / `remove_marker(name, amount[, target])`，缺省我方英雄，可传 `hero` / `enemy_hero`。
-- `marker_count(name[, target])` 查询数量；标志物不会自动消耗。
-- 内置标志物：
+标志物是**挂在玩家英雄身上**的通用计数器：`BattlePlayerState.markers`（名称 → 整数），与 Buff 完全无关（Buff 挂在战场实体上）。
 
-| 名称 | 说明 |
-|---|---|
-| `fatigue`（疲劳） | 牌库为空仍抽牌时 +1；回合开始按层数对英雄造成伤害 |
-| `军阀点数` | 该阵营手牌中的实体牌实时获得等同层数的攻击力/生命值加成（打出时结算进实体） |
-| 其他 | 用于卡牌自定义（如「中止抽牌」等），由卡牌自身读写 |
+- 名称**不注册**，任意字符串；建议用稳定、可读的名字（内置常量见下表）。
+- 数量可以为负；不会自动消耗，只能靠 `remove_marker` 或引擎自己的清理规则归零。
+- `add_marker(name, amount[, target])` / `remove_marker(name, amount[, target])`：缺省我方英雄；`target` 可以是 `hero` / `enemy_hero` / 任意实体句柄（按所属阵营取英雄）。
+- `marker_count(name[, target])` 查询；`engine.get_markers(side)` 可拿整份快照（调试/联机）。
+- `add_marker` 会刷新界面（手牌数值可能随之变化），但**标志物本身不会自动显示**；需要展示时由 UI 自己读 `get_markers` / `marker_count`。
+
+### 10.1 内置标志物
+
+| 名称（代码常量） | 施加方式 | 效果 | 清理 |
+|---|---|---|---|
+| `fatigue`（`MARKER_FATIGUE`，疲劳） | 牌库为空导致 `draw_cards` / `draw_matching_cards` 抽牌失败时各 +1（手牌满/中止抽牌造成的不加） | 回合开始（含首回合）对己方英雄造成等同层数的伤害，走 `damage_hero`：守护实体会替英雄承受，护盾/免疫规则照常 | 不自动减少 |
+| `中止抽牌`（`MARKER_DRAW_BLOCK`） | 卡牌效果 `add_marker('中止抽牌', n)`（如伞花） | 层数 > 0 时：`draw_cards`、`draw_matching_cards`、`add_random_cards_to_hand` 全部失败；不影响创造到牌库/牌库顶、超能力发放、弹回手牌、`put_hand_card_on_deck_top`、疲劳伤害 | 每个**非特殊**阶段结束时清零（z/p 出牌、锦囊、战斗、回合结束）；特殊回合阶段结束**不清零**；`clear_draw_block_markers()` 只把 >0 置 0 |
+| `军阀点数`（`MARKER_WARLORD`） | 卡牌效果 `add_marker('军阀点数', n)` | 该阵营**手牌中的实体牌**实时获得等同层数的攻击/生命加成（界面显示用 `get_display_stats`；`effective_hand_attack` 只含实例加成、不含军阀点数）；打出时把层数加进实体攻击与生命上限（攻击 ≥0、生命上限 ≥1） | 不自动减少 |
+
+> 完整规则（含精确清理时机、疲劳伤害结算、军阀点数钳制）见 `docs/BattleRules.md`「标志物」；本文只列伪代码用法。
+
+### 10.2 用法示例
 
 ```text
+# 计数：每次友方实体死亡 +1
+when ally_die:
+	add_marker("死亡计数", 1)
+
+# 读取/阈值
+if marker_count("死亡计数") >= 3:
+	draw_cards(1)
+
+# 给敌方英雄加标记（适用于“给对手上压力”的卡）
+add_marker("压力", 2, enemy_hero)
+
+# 消耗：移除 1 层（remove_marker 内部 = 加负数）
+remove_marker("压力", 1, enemy_hero)
+
+# 实体句柄也可以作为 target（按该实体所属阵营）
+add_marker("压力", 1, event)
+
+# 内置标志物示例：军阀点数
 add_marker("军阀点数", 1)
 if marker_count("军阀点数") >= 3:
-	add_marker("疲劳", 1)
+	add_marker("fatigue", 1)
 ```
+
+### 10.3 未来新增标志物
+
+1. **只给卡牌逻辑用**：直接用任意字符串 + `add_marker` / `remove_marker` / `marker_count`，无需改代码；但必须把名称、含义、施加者、清理规则登记到 `docs/BattleRules.md`「标志物」表。
+2. **要引擎读取（像疲劳/中止抽牌/军阀点数）**：在 `battle_engine.gd` 增加 `MARKER_*` 常量与读写点，明确：
+   - 存在哪一方（施放者/敌方/双方）；
+   - 叠加规则（正负、上限、是否自动消耗）；
+   - 清理时机（哪个阶段结束/回合结束/永不）；
+   - 是否影响手牌展示或 UI 提示（需要时在 `add_marker` 后发 `changed`，必要时给界面加角标）；
+   - 测试用例 + 文档（本文 §10.1 与 `docs/BattleRules.md`）。
+3. 命名建议：内置用英文/固定中文常量；卡牌自定义用稳定中文或英文短名，避免与内置重名。
 
 ---
 
@@ -804,13 +910,37 @@ heal(entities_matching(injured_allies, "tribe == 'pea'"), 2)
 ### 11.14 标志物 + 英雄事件
 
 ```text
-when hero_damaged(side == 'ally'):
-	add_marker("军阀点数", 1)
+# 自定义计数：每次友方实体死亡 +1，攒满 3 层换成抽 1 张
+when ally_die:
+	add_marker("死亡计数", 1)
+	if marker_count("死亡计数") >= 3:
+		remove_marker("死亡计数", 3)
+		draw_cards(1)
 
-when turn_start:
-	if marker_count("疲劳") > 0:
-		deal_damage(hero, marker_count("疲劳"))
+# 内置“疲劳”：引擎在“牌库空导致抽牌失败”时自动 +1，
+# 并在回合开始自动按层数对英雄造成伤害；卡牌不要重复结算，否则会双倍伤害。
+# 需要读取时：if marker_count("fatigue") > 0: ...
+
+# 内置“中止抽牌”：伞花这类卡写 add_marker('中止抽牌', 1)，
+# 引擎负责在非特殊阶段结束时清零。
 ```
+
+### 11.15 墓碑实体（`tombstone` / `buried`）
+
+```text
+# cards.csv 的 keywords 列写 tombstone；以下为 ability 示例
+when tombstone_enter:
+	draw_cards(1)
+
+when tombstone_reveal:
+	deal_damage(all_enemies, 1)
+
+when enter:
+	gain_energy(1)
+```
+
+- 完整生命周期与选择器见 §3.4；墓碑不会在 `tombstone_enter` 时触发 `enter`。
+- 冻结墓碑：`when tombstone_enter: apply_buff(self, "frozen_tombstone")`（揭示时先获得 `frozen` 再入场）。
 
 ---
 
@@ -864,6 +994,9 @@ when turn_start:
 16. **阶段事件整场只派发一次**：`when hand_phase_start:` 这类事件没有事件目标（`event` 为 null），不要用 `side` 判断敌我，请用 `phase_side`；环境会每列各响应一次。
 17. `when evolved` 里的 `choose(...)` 与 `when enter` 一样走「先放下、再选目标」的流程；进化放置会把 `enter` 和 `evolved` 一起延后结算。
 18. `set_attack` 直接改当前攻击力（不是额外的 Buff 层）；要叠加请用 `buff_stats` / `give_keyword`。
+19. **标志物不是 Buff**：它挂在英雄身上、没有自动 UI 显示、不会自动消耗；新增内置标志物要同时改引擎常量、清理时机、测试与 `BattleRules.md` 的登记表。
+20. **墓碑**：`tombstone_enter` 触发时**不会**触发 `enter`；揭示时先 `tombstone_reveal` 再 `enter`；用 `apply_buff(target, 'buried')` 手动埋入不会触发 `tombstone_enter`。
+21. **阶段与墓碑的顺序**：`spell_phase_start` 先于墓碑揭示，所以在该事件的处理里 `for_each(all_buried)` / `buried_in_column` 仍能看到墓碑（此时尚未揭示）。
 
 ---
 
