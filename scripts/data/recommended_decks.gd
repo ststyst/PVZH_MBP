@@ -82,6 +82,15 @@ func decks_for_enemy(player_faction: String) -> Array[Dictionary]:
 	return result
 
 
+## 指定阵营的所有推荐卡组（含与玩家同阵营的，开发者测试允许同阵营对战时用）。
+func decks_for_faction(faction: String) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for deck: Dictionary in decks:
+		if str(deck.get("hero_faction", "")) == faction:
+			result.append(deck)
+	return result
+
+
 func _read_csv(path: String) -> Array[PackedStringArray]:
 	var rows: Array[PackedStringArray] = []
 	var file: FileAccess = FileAccess.open(path, FileAccess.READ)

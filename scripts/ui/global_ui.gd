@@ -18,6 +18,8 @@ enum VISIBILITY { ALL, SETTINGS_ONLY, HIDDEN }
 
 var visibility_mode: int = VISIBILITY.ALL
 var _paused_for_settings: bool = false
+## 战斗内打开的开发者面板覆盖层（不切场景）。
+var _developer_overlay: Control = null
 
 
 func _ready() -> void:
@@ -92,12 +94,34 @@ func _open_settings() -> void:
 
 
 func _close_settings() -> void:
+	close_developer_panel()
 	settings_overlay.visible = false
 	settings_screen.visible = false
 	if _paused_for_settings:
 		get_tree().paused = false
 		_paused_for_settings = false
 	_apply_visibility()
+
+
+## 战斗中将开发者面板作为覆盖层打开（不切换场景，战斗保持暂停）。
+func open_developer_panel() -> void:
+	if _developer_overlay != null and is_instance_valid(_developer_overlay):
+		return
+	var panel_scene: PackedScene = load("res://scenes/settings/DeveloperPanel.tscn")
+	if panel_scene == null:
+		return
+	var panel: Control = panel_scene.instantiate()
+	panel.overlay_mode = true
+	settings_overlay.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.close_requested.connect(close_developer_panel)
+	_developer_overlay = panel
+
+
+func close_developer_panel() -> void:
+	if _developer_overlay != null and is_instance_valid(_developer_overlay):
+		_developer_overlay.queue_free()
+	_developer_overlay = null
 
 
 func _on_surrender_requested() -> void:

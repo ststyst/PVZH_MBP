@@ -130,6 +130,12 @@ func _on_developer_pressed() -> void:
 	if not GameState.is_developer_save():
 		_set_status("仅开发者存档可打开调试界面。", true)
 		return
+	# 战斗内：把开发者面板作为覆盖层打开，避免切场景丢掉当前对局。
+	var scene: Node = get_tree().current_scene
+	var global_ui: Node = get_node_or_null("/root/GlobalUI")
+	if overlay_mode and global_ui != null and scene != null and scene.has_method("surrender_player"):
+		global_ui.open_developer_panel()
+		return
 	GameState.go_to_developer_panel()
 
 

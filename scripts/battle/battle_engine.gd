@@ -804,6 +804,52 @@ func draw_cards(side: String, count: int, cost_delta: int = 0) -> int:
 	return drawn
 
 
+# ----- 开发者测试工具（仅开发者存档 UI 调用） -----
+
+## 开发者测试：清空某阵营手牌并重新抽 count 张（绕过抽牌封锁/疲劳/手牌上限）。
+func dev_refill_hand(side: String, count: int = 10) -> int:
+	var state: BattlePlayerState = players.get(side, null)
+	if state == null:
+		return 0
+	for instance: BattleCardInstance in state.hand.duplicate():
+		instance.zone = "discard"
+		state.discard.append(instance)
+	state.hand.clear()
+	var drawn: int = 0
+	for _index: int in range(maxi(count, 0)):
+		if state.deck.is_empty():
+			break
+		var instance: BattleCardInstance = state.deck.back()
+		_move_top_deck_to_hand(state)
+		if instance != null:
+			drawn += 1
+	_log("%s 开发者测试：重抽手牌 %d 张" % [side.to_upper(), drawn])
+	changed.emit()
+	return drawn
+
+
+## 开发者测试：直接给某阵营加费用（可超过常规上限）。
+func dev_gain_energy(side: String, amount: int = 100) -> int:
+	var state: BattlePlayerState = players.get(side, null)
+	if state == null:
+		return 0
+	state.energy = maxi(state.energy + amount, 0)
+	_log("%s 开发者测试：费用 %+d（当前 %d）" % [side.to_upper(), amount, state.energy])
+	changed.emit()
+	return state.energy
+
+
+## 开发者测试：英雄生命上限 +amount，然后治疗 amount。
+func dev_hero_heal_and_max(side: String, amount: int = 99) -> void:
+	if amount == 0 or not players.has(side):
+		return
+	var handle: String = hero_handle(side)
+	change_max_health_handle(handle, amount)
+	heal_handle(handle, amount)
+	_log("%s 开发者测试：英雄生命上限 +%d 并治疗 %d" % [side.to_upper(), amount, amount])
+	changed.emit()
+
+
 ## 从当前牌库中随机搜寻符合筛选条件的牌并抽到手牌；每张都触发 drawn。
 func draw_matching_cards(side: String, count: int, filter_text: String, cost_delta: int = 0) -> int:
 	var state: BattlePlayerState = players.get(side, null)

@@ -6,6 +6,8 @@ const DIFFICULTY_EASY: String = "easy"
 
 var recommended_decks: RecommendedDecks = null
 var current_battle: Dictionary = {}
+## 当前正在进行的战斗界面（开发者测试接口用它找到战斗引擎）。
+var active_battle_screen: Node = null
 
 
 func _ready() -> void:
@@ -43,7 +45,7 @@ func start_vs_ai(player_deck_id: String, difficulty: String = DIFFICULTY_EASY) -
 	var hero: HeroData = HeroDatabase.get_hero(deck.hero_id)
 	if hero == null:
 		return {"ok": false, "message": "牌组英雄不存在。"}
-	var enemy: Dictionary = _pick_enemy_deck(hero.faction)
+	var enemy: Dictionary = _pick_enemy_deck(hero.faction, hero.hero_id)
 	if enemy.is_empty():
 		return {"ok": false, "message": "没有可用的电脑推荐卡组（需要不同阵营）。"}
 	current_battle = {
@@ -64,10 +66,21 @@ func clear_current_battle() -> void:
 	current_battle = {}
 
 
-func _pick_enemy_deck(player_faction: String) -> Dictionary:
+func _pick_enemy_deck(player_faction: String, player_hero_id: String = "") -> Dictionary:
 	if recommended_decks == null:
 		return {}
 	var candidates: Array[Dictionary] = recommended_decks.decks_for_enemy(player_faction)
+	# 开发者存档：允许相同阵营英雄对战，便于测试；优先选不同英雄，其次同英雄，最后回退跨阵营。
+	if DeveloperTools.is_enabled():
+		var same_faction: Array[Dictionary] = recommended_decks.decks_for_faction(player_faction)
+		var other_hero: Array[Dictionary] = []
+		for deck: Dictionary in same_faction:
+			if str(deck.get("hero_id", "")) != player_hero_id:
+				other_hero.append(deck)
+		if not other_hero.is_empty():
+			candidates = other_hero
+		elif not same_faction.is_empty():
+			candidates = same_faction
 	if candidates.is_empty():
 		return {}
 	return candidates[randi() % candidates.size()]

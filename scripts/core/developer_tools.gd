@@ -79,6 +79,49 @@ func set_currencies(gold: int, diamond: int) -> void:
 	test_action_done.emit("set_currencies", "金币 %d / 钻石 %d" % [gold, diamond])
 
 
+# ----- 战斗内测试工具（仅开发者存档；只在战斗场景存活时可用） -----
+
+## 当前是否有可操作中的战斗界面。
+func is_battle_active() -> bool:
+	var screen: Node = BattleManager.active_battle_screen
+	if not is_instance_valid(screen) or not screen.has_method("dev_is_in_battle"):
+		return false
+	return bool(screen.dev_is_in_battle())
+
+
+## 战斗测试：清空我方手牌并重抽（默认 10 张）。
+func battle_refill_hand(count: int = 10) -> bool:
+	if not is_enabled() or not is_battle_active():
+		return false
+	var screen: Node = BattleManager.active_battle_screen
+	var ok: bool = bool(screen.dev_refill_hand(count))
+	if ok:
+		test_action_done.emit("battle_refill_hand", "重抽 %d 张" % count)
+	return ok
+
+
+## 战斗测试：我方获得费用（默认 100）。
+func battle_gain_energy(amount: int = 100) -> bool:
+	if not is_enabled() or not is_battle_active():
+		return false
+	var screen: Node = BattleManager.active_battle_screen
+	var ok: bool = bool(screen.dev_gain_energy(amount))
+	if ok:
+		test_action_done.emit("battle_gain_energy", "+%d" % amount)
+	return ok
+
+
+## 战斗测试：我方英雄生命上限 +amount，然后治疗 amount（默认 99）。
+func battle_hero_heal_and_max(amount: int = 99) -> bool:
+	if not is_enabled() or not is_battle_active():
+		return false
+	var screen: Node = BattleManager.active_battle_screen
+	var ok: bool = bool(screen.dev_hero_heal_and_max(amount))
+	if ok:
+		test_action_done.emit("battle_hero_heal_and_max", "+%d" % amount)
+	return ok
+
+
 # ----- 卡牌 CSV 编译（开发者测试界面） -----
 
 ## 编译指定目录下的 config.csv / cards.csv。

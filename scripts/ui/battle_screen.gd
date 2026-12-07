@@ -256,6 +256,12 @@ func _ready() -> void:
 	_register_configured_environment_backgrounds()
 	refresh_column_environment_backgrounds()
 	_show_mulligan()
+	BattleManager.active_battle_screen = self
+
+
+func _exit_tree() -> void:
+	if BattleManager.active_battle_screen == self:
+		BattleManager.active_battle_screen = null
 
 
 func _to_string_array(raw: Variant) -> Array[String]:
@@ -2091,6 +2097,43 @@ func surrender_player() -> void:
 		return
 	engine.surrender(player_side)
 	_refresh_all()
+
+
+# ----- 开发者测试接口（仅开发者存档的开发者面板调用） -----
+
+## 当前是否处于可操作的战斗中。
+func dev_is_in_battle() -> bool:
+	return engine != null and _started and engine.winner == ""
+
+
+## 开发者测试：清空我方手牌并重抽 count 张。
+func dev_refill_hand(count: int = 10) -> bool:
+	if not dev_is_in_battle():
+		return false
+	var drawn: int = engine.dev_refill_hand(player_side, count)
+	_set_status("开发者测试：已重抽 %d 张手牌。" % drawn)
+	_refresh_all()
+	return true
+
+
+## 开发者测试：我方获得费用。
+func dev_gain_energy(amount: int = 100) -> bool:
+	if not dev_is_in_battle():
+		return false
+	var energy: int = engine.dev_gain_energy(player_side, amount)
+	_set_status("开发者测试：费用 +%d（当前 %d）。" % [amount, energy])
+	_refresh_all()
+	return true
+
+
+## 开发者测试：我方英雄生命上限 +amount 并治疗 amount。
+func dev_hero_heal_and_max(amount: int = 99) -> bool:
+	if not dev_is_in_battle():
+		return false
+	engine.dev_hero_heal_and_max(player_side, amount)
+	_set_status("开发者测试：英雄生命上限 +%d 并治疗 %d。" % [amount, amount])
+	_refresh_all()
+	return true
 
 
 func _on_return_after_game_pressed() -> void:

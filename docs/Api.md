@@ -188,7 +188,8 @@ func _on_create_confirm_pressed() -> void:
 | 显示预设 | `DisplayService.get_presets()` 渲染下拉框，选择后 `apply_preset(id)` 并持久化 |
 | 账号/存档信息 | 身份、玩家名、金币/钻石、开发者标记、存档或服务器账号 |
 | 保存当前存档 | `GameState.save_active_profile()`（服务器身份下提示由服务器保存） |
-| 开发者调试 | 仅开发者存档启用，进入 `DeveloperPanel.tscn` |
+| 开发者调试 | 仅开发者存档启用：战斗中作为覆盖层打开 `DeveloperPanel.tscn`（不切场景、对局保持暂停）；非战斗场景直接进入该场景 |
+| 战斗测试按钮 | 开发者面板内，仅战斗界面存活且对局可操作时启用：`DeveloperTools.battle_refill_hand(10)` / `battle_gain_energy(100)` / `battle_hero_heal_and_max(99)` |
 | 投降 | 只在战斗覆盖层显示，触发 `surrender_requested`，由全局 UI 让当前战斗我方失败 |
 | 返回 | 覆盖层模式发出 `close_requested` 关闭；直接进入场景时返回主界面 |
 
@@ -241,7 +242,13 @@ ConfirmService.show_message(LoginFlow.get_developer_message(), "开发者的话"
 | `unlock_all_cards()` | int | 让每张卡至少拥有 2 张（仅开发者存档），返回新增张数 |
 | `add_all_cards(count=10)` | int | 给所有卡牌各增加 `count` 张（不受收藏上限限制），返回新增张数 |
 | `clear_all_cards()` | void | 清空卡牌收藏 |
+| `is_battle_active()` | bool | 当前是否有可操作中的战斗（战斗测试按钮的启用条件） |
+| `battle_refill_hand(count=10)` | bool | 战斗测试：清空我方手牌并重抽（绕过抽牌封锁/疲劳/手牌上限） |
+| `battle_gain_energy(amount=100)` | bool | 战斗测试：我方获得费用（可超过常规上限） |
+| `battle_hero_heal_and_max(amount=99)` | bool | 战斗测试：我方英雄生命上限 +amount，然后治疗 amount |
 | `test_action_done`（信号） | `action`, `detail` | 每个操作完成后通知面板刷新 |
+
+> 开发者存档允许**同阵营英雄对战**：`BattleManager.start_vs_ai()` 选敌方卡组时优先同阵营（不同英雄优先，同英雄兜底），普通存档仍只匹配不同阵营。
 
 ### 卡牌 CSV 编译（开发者测试界面）
 

@@ -1,5 +1,11 @@
 extends Control
 ## 开发者调试界面（仅开发者存档可用）：货币、卡牌、CSV 编译与卡牌数据库重载。
+## 战斗内以覆盖层方式打开（overlay_mode=true），此时「战斗测试」按钮才可用。
+
+signal close_requested
+
+## 由 GlobalUI 在战斗内作为覆盖层打开时设置为 true：返回按钮改为关闭覆盖层。
+var overlay_mode: bool = false
 
 @onready var back_button: Button = %BackButton
 @onready var info_label: Label = %InfoLabel
@@ -14,6 +20,10 @@ extends Control
 @onready var reload_cards_button: Button = %ReloadCardsButton
 @onready var report_button: Button = %ReportButton
 @onready var clear_pack_button: Button = %ClearPackButton
+@onready var battle_title: Label = %BattleTitle
+@onready var refill_hand_button: Button = %RefillHandButton
+@onready var gain_energy_button: Button = %GainEnergyButton
+@onready var hero_heal_button: Button = %HeroMaxHealthButton
 @onready var result_text: TextEdit = %ResultText
 
 var _action_buttons: Array[Button] = []
@@ -32,6 +42,9 @@ func _ready() -> void:
 	reload_cards_button.pressed.connect(_on_reload_cards)
 	report_button.pressed.connect(_on_show_report)
 	clear_pack_button.pressed.connect(_on_clear_pack)
+	refill_hand_button.pressed.connect(_on_battle_refill_hand)
+	gain_energy_button.pressed.connect(_on_battle_gain_energy)
+	hero_heal_button.pressed.connect(_on_battle_hero_heal)
 	_action_buttons = [
 		add_gold_button, add_diamond_button, reset_currency_button,
 		unlock_cards_button, add_all_cards_button, clear_cards_button,
@@ -39,12 +52,24 @@ func _ready() -> void:
 		report_button, clear_pack_button,
 	]
 	_refresh_info()
+	_refresh_battle_buttons()
 	if not DeveloperTools.is_enabled():
 		for button: Button in _action_buttons:
 			button.disabled = true
 		_write_result("仅开发者存档可用。请使用编辑器内创建的存档进入游戏。")
+	elif DeveloperTools.is_battle_active():
+		_write_result("准备就绪；战斗测试按钮可用于当前对局。")
 	else:
-		_write_result("准备好后点击上方按钮；结果显示在这里。")
+		_write_result("准备好后点击上方按钮；结果显示在这里。战斗测试按钮只在战斗中可用。")
+
+
+## 战斗测试按钮：只在“开发者存档 + 战斗界面存活且对局可操作”时启用。
+func _refresh_battle_buttons() -> void:
+	var enabled: bool = DeveloperTools.is_enabled() and DeveloperTools.is_battle_active()
+	battle_title.visible = true
+	battle_title.text = "战斗测试（仅对局中可用）" if enabled else "战斗测试（仅对局中可用；当前不在战斗）"
+	for button: Button in [refill_hand_button, gain_energy_button, hero_heal_button]:
+		button.disabled = not enabled
 
 
 func _refresh_info() -> void:
@@ -170,5 +195,32 @@ func _write_result(text: String) -> void:
 	result_text.text = text
 
 
+func _on_battle_refill_hand() -> void:
+	if DeveloperTools.battle_refill_hand(10):
+		_write_result("战斗测试：已移除我方全部手牌并重抽 10 张。")
+	else:
+		_write_result("战斗测试失败：当前不在可操作的战斗中。")
+	_refresh_battle_buttons()
+
+
+func _on_battle_gain_energy() -> void:
+	if DeveloperTools.battle_gain_energy(100):
+		_write_result("战斗测试：我方费用 +100。")
+	else:
+		_write_result("战斗测试失败：当前不在可操作的战斗中。")
+	_refresh_battle_buttons()
+
+
+func _on_battle_hero_heal() -> void:
+	if DeveloperTools.battle_hero_heal_and_max(99):
+		_write_result("战斗测试：我方英雄生命上限 +99，并治疗 99 点。")
+	else:
+		_write_result("战斗测试失败：当前不在可操作的战斗中。")
+	_refresh_battle_buttons()
+
+
 func _on_back_pressed() -> void:
+	if overlay_mode:
+		close_requested.emit()
+		return
 	GameState.go_to_settings()
