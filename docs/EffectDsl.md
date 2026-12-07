@@ -49,8 +49,8 @@
 ```text
 # 多行块
 when enter:
-    gain_energy(1)
-    deal_damage(enemy_hero, 2)
+	gain_energy(1)
+	deal_damage(enemy_hero, 2)
 
 # 单行块
 when enter: gain_energy(1)
@@ -96,13 +96,13 @@ destroy(chosen)
 
 ```text
 for_each(all_enemies) as e:
-    if health <= 3:          # 读的是 e 的当前生命
-        destroy(e)
-    else:
-        deal_damage(e, 1)
+	if health <= 3:          # 读的是 e 的当前生命
+		destroy(e)
+	else:
+		deal_damage(e, 1)
 
 repeat(3):
-    deal_damage(random_enemy, 1)
+	deal_damage(random_enemy, 1)
 ```
 
 ---
@@ -129,8 +129,8 @@ repeat(3):
 in_hand()
 
 when ally_die(zone == 'hand' and side == 'ally'):
-    gain_attack(1)
-    reduce_cost(1)
+	gain_attack(1)
+	reduce_cost(1)
 ```
 
 - 事件里可读 `zone` 事实（`'hand'` / `'deck'` / `'environment'` 等）。
@@ -149,11 +149,11 @@ when ally_die(zone == 'hand' and side == 'ally'):
 ```text
 evolve("name == 'gnoll'")
 when evolved:
-    apply_buff(self, "invincible")
+	apply_buff(self, "invincible")
 
 base()
 when mounted:
-    apply_buff(mounted, "frozen")
+	apply_buff(mounted, "frozen")
 
 double_death_effects()
 ```
@@ -217,13 +217,13 @@ double_death_effects()
 
 ```text
 when enter(side == 'enemy' and attack > 3):
-    deal_damage(event, 2)
+	deal_damage(event, 2)
 
 when damaged(damage_amount >= 3):
-    apply_buff(self, "invincible")
+	apply_buff(self, "invincible")
 
 when hero_damaged(side == 'ally'):
-    gain_energy(1)
+	gain_energy(1)
 ```
 
 - 括号里是普通表达式，可用事实变量（见 7.2）与查询函数（见 7.1）。
@@ -605,7 +605,7 @@ apply_buff(lowest(all_enemies, "cost"), "frozen")
 ```text
 add_marker("军阀点数", 1)
 if marker_count("军阀点数") >= 3:
-    add_marker("疲劳", 1)
+	add_marker("疲劳", 1)
 ```
 
 ---
@@ -625,9 +625,9 @@ deal_damage(all_enemies, 2)
 # 按目标当前生命分流
 choose(1, 'enemy_entities')
 if health <= 3:
-    destroy(chosen)
+	destroy(chosen)
 else:
-    deal_damage(chosen, 4)
+	deal_damage(chosen, 4)
 ```
 
 ### 11.2 锦囊：治疗 / 护盾
@@ -656,34 +656,34 @@ deal_damage(chosen, 2)
 
 choose(1, 'enemy_hero_or_entities')
 if is_entity(chosen):
-    deal_damage(chosen, 3)
+	deal_damage(chosen, 3)
 else:
-    deal_damage(chosen, 1)
+	deal_damage(chosen, 1)
 ```
 
 ### 11.5 实体：入场 / 死亡 / 攻击
 
 ```text
 when enter:
-    gain_energy(1)
-    deal_damage(enemy_hero, 1)
+	gain_energy(1)
+	deal_damage(enemy_hero, 1)
 
 when die:
-    deal_damage(all_enemies, 2)
+	deal_damage(all_enemies, 2)
 
 when attack:
-    apply_buff(event, "frozen")
+	apply_buff(event, "frozen")
 
 when attacked:
-    deal_damage(damage_source, 1)
+	deal_damage(damage_source, 1)
 ```
 
 ### 11.6 实体：入场选目标（入场能力需要玩家选目标）
 
 ```text
 when enter:
-    choose(2, 'other_allies')
-    buff_stats(chosen, 1, 1)
+	choose(2, 'other_allies')
+	buff_stats(chosen, 1, 1)
 ```
 
 > UI 约定：拖到空位先放下实体、`enter` 延迟；再选目标点「确认目标」。候选为空时自动跳过（见 12.3）。
@@ -706,11 +706,11 @@ aura_spell_cost('ally', -1)
 ```text
 evolve("name == 'gnoll'")
 when evolved:
-    gain_attack(2)
+	gain_attack(2)
 
 base()
 when mounted:
-    apply_buff(mounted, "frozen")
+	apply_buff(mounted, "frozen")
 ```
 
 ### 11.9 环境
@@ -727,15 +727,15 @@ heal(entities_in_column(0, 0, 'ally'), 2)
 
 # when 事件：敌方实体进入本列时受 2 点伤害（环境 = 不占位置的实体）
 when enter(side == 'enemy'):
-    deal_damage(event, 2)
+	deal_damage(event, 2)
 
 # when 事件：每个回合结束治疗本列友方 1 点（每列触发一次）
 when turn_end:
-    heal(entities_in_column(0, 0, 'ally'), 1)
+	heal(entities_in_column(0, 0, 'ally'), 1)
 
 # 监听环境牌被打出（事件目标是打出方英雄）
 when environment_played(side == 'enemy'):
-    add_marker('敌方环境', 1)
+	add_marker('敌方环境', 1)
 ```
 
 ### 11.10 手牌 / 牌库被动
@@ -744,13 +744,13 @@ when environment_played(side == 'enemy'):
 in_hand()
 
 when ally_die(zone == 'hand'):
-    gain_attack(1)
-    reduce_cost(1)
+	gain_attack(1)
+	reduce_cost(1)
 
 in_deck()
 
 when turn_start:
-    gain_attack(1)
+	gain_attack(1)
 ```
 
 ### 11.11 位置 / 变形
@@ -767,19 +767,19 @@ transform_hand('ally', "cost >= 5", "cost <= 2")
 
 ```text
 when damage_dealt:
-    for_each(damage_targets) as t:
-        if is_entity(t):
-            deal_damage(t, 1)
+	for_each(damage_targets) as t:
+		if is_entity(t):
+			deal_damage(t, 1)
 ```
 
 ### 11.13 循环 + 筛选 + 极值
 
 ```text
 for_each(all_enemies) as e:
-    if health <= 3:
-        destroy(e)
-    else:
-        deal_damage(e, 2)
+	if health <= 3:
+		destroy(e)
+	else:
+		deal_damage(e, 2)
 
 deal_damage(highest(enemy_entities, "attack"), 3)
 apply_buff(lowest(all_enemies, "cost", "health >= 5"), "frozen")
@@ -790,11 +790,11 @@ heal(entities_matching(injured_allies, "tribe == 'pea'"), 2)
 
 ```text
 when hero_damaged(side == 'ally'):
-    add_marker("军阀点数", 1)
+	add_marker("军阀点数", 1)
 
 when turn_start:
-    if marker_count("疲劳") > 0:
-        deal_damage(hero, marker_count("疲劳"))
+	if marker_count("疲劳") > 0:
+		deal_damage(hero, marker_count("疲劳"))
 ```
 
 ---
