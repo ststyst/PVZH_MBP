@@ -70,6 +70,8 @@ var combat_step_mode: bool = false
 var combat_columns_resolved: int = 0
 ## 逐列模式下当前是否处于“列结算进行中”（用于收尾防重入）。
 var _combat_resolution_open: bool = false
+## 延迟入场的实体（play_card 的 defer_enter=true：先放下、选完入场目标再触发 enter）。
+var _pending_enter_entities: Array[BattleEntity] = []
 var winner: String = ""
 var log_entries: Array[String] = []
 var mulligan_ready: Dictionary = {SIDE_P: false, SIDE_Z: false}
@@ -1029,7 +1031,7 @@ func choose_candidates(selector: String, caster_side: String, exclude_spell_immu
 	return handles
 
 
-func play_card(side: String, hand_index: int, target: Dictionary = {}) -> Dictionary:
+func play_card(side: String, hand_index: int, target: Dictionary = {}, defer_enter: bool = false) -> Dictionary:
 	_begin_effect_resolution()
 	if winner != "":
 		return _fail("对局已结束。")
@@ -1095,8 +1097,7 @@ func play_card(side: String, hand_index: int, target: Dictionary = {}) -> Dictio
 			)
 			evolved_entity.apply_instance_keywords(instance)
 			_apply_instance_stats(evolved_entity, instance)
-			if not evolved_entity.has_buff("buried"):
-				_fire_event("enter", evolved_entity, target_handles)
+			_defer_or_fire_enter(evolved_entity, target_handles, defer_enter)
 			_apply_enter_keywords(evolved_entity)
 			# 底座能力先结算，再判断底座是否满足进化条件。
 			if evolved_card != null and evolved_card.ability_script != null:
@@ -1123,8 +1124,7 @@ func play_card(side: String, hand_index: int, target: Dictionary = {}) -> Dictio
 			)
 			mounted_entity.apply_instance_keywords(instance)
 			_apply_instance_stats(mounted_entity, instance)
-			if not mounted_entity.has_buff("buried"):
-				_fire_event("enter", mounted_entity, target_handles)
+			_defer_or_fire_enter(mounted_entity, target_handles, defer_enter)
 			_apply_enter_keywords(mounted_entity)
 			if base_card != null and base_card.ability_script != null:
 				var context := BaseEffectContext.new(self, base_side)
@@ -1139,8 +1139,7 @@ func play_card(side: String, hand_index: int, target: Dictionary = {}) -> Dictio
 		)
 		entity.apply_instance_keywords(instance)
 		_apply_instance_stats(entity, instance)
-		if not entity.has_buff("buried"):
-			_fire_event("enter", entity, target_handles)
+		_defer_or_fire_enter(entity, target_handles, defer_enter)
 		_apply_enter_keywords(entity)
 	elif card.is_environment():
 		var column: int = int(target.get("column", -1))
@@ -1378,6 +1377,40 @@ func _keywords_allowed_in_column(keywords: Array, column: int) -> bool:
 	if not filter.parse(filter_text):
 		return false
 	return filter.matches(keywords)
+
+
+## 入场事件：延迟模式（方案 B：先放下实体、再选入场能力目标）下先记下来，
+## 等 UI 选完目标调用 resolve_pending_enter() 再触发。
+func _defer_or_fire_enter(entity: BattleEntity, target_handles: Array, defer_enter: bool) -> void:
+	if entity == null:
+		return
+	if defer_enter:
+		_pending_enter_entities.append(entity)
+		return
+	if not entity.has_buff("buried"):
+		_fire_event("enter", entity, target_handles)
+
+
+## 延迟入场的实体是否还在等目标（UI 用来做兜底结算）。
+func has_pending_enter(entity: BattleEntity) -> bool:
+	return entity != null and _pending_enter_entities.has(entity)
+
+
+## 选完入场目标后调用：结算被延迟的 enter 事件（幂等，重复调用无副作用）。
+func resolve_pending_enter(entity: BattleEntity, handles: Array = []) -> void:
+	if entity == null or not _pending_enter_entities.has(entity):
+		return
+	_pending_enter_entities.erase(entity)
+	if not entity.alive:
+		return
+	_begin_effect_resolution()
+	if not entity.has_buff("buried"):
+		_fire_event("enter", entity, handles)
+	_flush_damage_dealt()
+	_flush_deaths()
+	_check_game_over()
+	_end_effect_resolution()
+	changed.emit()
 
 
 func _finish_card_play(card: CardData) -> Dictionary:

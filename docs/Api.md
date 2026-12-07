@@ -429,7 +429,8 @@ CSV 的 `ability` 列在载入时编译为 `CardData.ability_script`（语法见
 | API | 说明 |
 |---|---|
 | `confirm_mulligan(side)` / `replace_mulligan_card(side, index)` | 起手调度（每张限换一次） |
-| `play_card(side, hand_index, target)` | target：实体 `{column,slot}`（目标列至少一方有组队时可挤开原实体）；环境 `{column}`；需要目标 `{handle}`；移动实体牌额外带 `{column,slot}` 作为目标位置 |
+| `play_card(side, hand_index, target, defer_enter)` | target：实体 `{column,slot}`（目标列至少一方有组队时可挤开原实体）；环境 `{column}`；需要目标 `{handle}`；移动实体牌额外带 `{column,slot}` 作为目标位置。`defer_enter=true` 时先把实体放下、暂不触发 `enter`（供 UI 先放牌再选入场目标） |
+| `resolve_pending_enter(entity, handles)` / `has_pending_enter(entity)` | 结算被 `defer_enter` 延迟的入场事件；重复调用无副作用。规则见 `docs/BattleRules.md`「底座与进化」「行动与目标选择」 |
 | `end_phase(side)` / `advance_phase()` | 结束当前阶段 / 推进阶段 |
 | `valid_slots(side, card)` / `target_candidates(card, side)` | UI 高亮与 AI 选目标；`valid_slots` 的 `displace` 字段表示会挤开哪个实体 |
 | `summon(card_name, column)` | 召唤一个实体；法术用绝对列 1~5，实体异能用相对列 -4~4 |

@@ -43,6 +43,19 @@ var _pending_card_index: int = -1
 var _pending_mode: String = ""
 var _pending_candidates: Array = []
 var _pending_handles: Array = []
+## choose_enter（方案 B：实体已放下、正在选入场能力目标）的上限数量。
+var _pending_choose_max: int = 0
+## 已放下但入场事件还在等目标的实体（enter 被延迟）。
+var _deferred_enter_entity: BattleEntity = null
+## 拖拽预览：拖起手牌时临时高亮的合法位置/目标（不占用 _pending_mode）。
+var _drag_preview_mode: String = ""
+var _drag_preview_candidates: Array = []
+var _drag_preview_slots: Array[Dictionary] = []
+## 当前被拖拽的手牌 tile 与跟随鼠标的显示副本。
+var _drag_tile: CardTile = null
+var _drag_ghost: CardTile = null
+## 手牌区当前显示中的 CardTile（按手牌索引），拖拽时用来隐藏原牌。
+var _hand_tiles: Array[CardTile] = []
 var _phase_remaining: float = 0.0
 var _last_phase_key: String = ""
 var _ai_accum: float = 0.0
@@ -529,14 +542,128 @@ func _on_hand_tile_gui_input(event: InputEvent, index: int) -> void:
 				_suppress_hand_click = true
 				_hand_drag_started = false
 				_hand_drag_index = -1
-				_on_hand_drag_drop(index, get_global_mouse_position())
+				var drop_position: Vector2 = get_global_mouse_position()
+				_end_drag_preview()
+				_on_hand_drag_drop(index, drop_position)
 			else:
 				_hand_drag_index = -1
 	elif event is InputEventMouseMotion and _hand_drag_active:
 		var distance: float = get_global_mouse_position().distance_to(_hand_drag_start_position)
-		if distance >= 12.0:
+		if not _hand_drag_started and distance >= 12.0:
 			_hand_drag_started = true
-			_set_status("拖动到合法位置后松开即可打出。")
+			_begin_drag_preview(index)
+			_set_status("拖动到高亮位置松手即可打出；拖回手牌区域松手取消。")
+		elif _hand_drag_started:
+			_update_drag_ghost_position()
+
+
+# ----- 拖拽预览：高亮合法位置/目标 + 跟随鼠标的显示副本 -----
+
+## 拖起手牌：立即高亮这张牌的合法位置/目标，并创建一张跟随鼠标的显示副本
+## （原手牌在拖拽期间隐藏；副本只用于显示，永远不参与点击）。
+func _begin_drag_preview(index: int) -> void:
+	_drag_preview_mode = ""
+	_drag_preview_candidates.clear()
+	_drag_preview_slots.clear()
+	if engine != null:
+		var card: CardData = engine.hand_card(player_side, index)
+		if card != null:
+			_configure_drag_highlight(card)
+	_create_drag_ghost(index)
+	# 只刷新高亮，不重建手牌：重建会把正在被拖拽的那张 tile 释放掉。
+	if engine != null:
+		_update_board()
+		_update_hero_bars()
+
+
+## 按牌的种类决定拖拽时高亮什么：实体→可放置格位；环境/按列锦囊→整列；锦囊→合法目标。
+func _configure_drag_highlight(card: CardData) -> void:
+	if card.is_entity():
+		_drag_preview_mode = "place"
+		_drag_preview_slots = engine.valid_slots(player_side, card)
+		return
+	if card.is_environment():
+		_drag_preview_mode = "column"
+		return
+	if card.ability_script != null and card.ability_script.column_requirement():
+		_drag_preview_mode = "column_spell"
+		return
+	var requirement: Dictionary = _card_multi_target_requirement(card)
+	if int(requirement.get("count", 0)) > 0:
+		_drag_preview_mode = "choose_spell"
+		_drag_preview_candidates = engine.choose_candidates(
+			str(requirement.get("selector", "")), player_side, card.is_spell()
+		)
+		return
+	if engine.card_needs_target(card):
+		_drag_preview_mode = "target"
+		_drag_preview_candidates = engine.target_candidates(card, player_side)
+
+
+## 结束拖拽：关闭高亮、销毁跟随副本、恢复被隐藏的手牌。
+func _end_drag_preview() -> void:
+	_drag_preview_mode = ""
+	_drag_preview_candidates.clear()
+	_drag_preview_slots.clear()
+	_destroy_drag_ghost()
+	if _drag_tile != null and is_instance_valid(_drag_tile):
+		_drag_tile.visible = true
+	_drag_tile = null
+	# 只关高亮，不重建手牌（拖拽释放时重建会释放正在收事件的 tile）。
+	if engine != null:
+		_update_board()
+		_update_hero_bars()
+
+
+func _create_drag_ghost(index: int) -> void:
+	_destroy_drag_ghost()
+	if engine == null:
+		return
+	var card: CardData = engine.hand_card_display(player_side, index)
+	if card == null:
+		return
+	var ghost: CardTile = CARD_TILE_SCENE.instantiate() as CardTile
+	add_child(ghost)
+	ghost.set_chrome_hidden(true)
+	ghost.setup(card, 0, "", false, true, engine.get_card(card.card_id))
+	ghost.set_cost(engine.effective_hand_cost(player_side, index))
+	var state: BattlePlayerState = engine.players[player_side]
+	if index >= 0 and index < state.hand.size():
+		var stats: Dictionary = engine.get_display_stats(state.hand[index])
+		if not stats.is_empty():
+			ghost.set_stats(
+				int(stats.get("attack", card.attack)),
+				int(stats.get("health", card.health)),
+			)
+	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ghost.z_index = 200
+	ghost.modulate = Color(1.0, 1.0, 1.0, 0.85)
+	ghost.size = CardTile.CARD_SIZE
+	_drag_ghost = ghost
+	_drag_tile = _hand_tile_by_index(index)
+	if _drag_tile != null:
+		_drag_tile.visible = false
+	_update_drag_ghost_position()
+
+
+func _update_drag_ghost_position() -> void:
+	if _drag_ghost == null or not is_instance_valid(_drag_ghost):
+		return
+	_drag_ghost.global_position = get_global_mouse_position() - _drag_ghost.size * 0.5
+
+
+func _destroy_drag_ghost() -> void:
+	if _drag_ghost != null and is_instance_valid(_drag_ghost):
+		_drag_ghost.queue_free()
+	_drag_ghost = null
+
+
+## 手牌索引 → 当前显示中的 CardTile（可能为 null：重建手牌后索引失效）。
+func _hand_tile_by_index(index: int) -> CardTile:
+	if index < 0 or index >= _hand_tiles.size():
+		return null
+	var tile: CardTile = _hand_tiles[index]
+	return tile if is_instance_valid(tile) else null
 
 
 func _on_hand_drag_drop(index: int, global_position: Vector2) -> void:
@@ -563,12 +690,13 @@ func _on_hand_drag_drop(index: int, global_position: Vector2) -> void:
 		_set_status("费用不足。", true)
 		return
 	if card.is_entity():
-		var requirement: Dictionary = card.ability_script.target_requirement() if card.ability_script != null else {}
-		if int(requirement.get("count", 0)) > 0:
-			_set_status("该实体入场需要先选择能力目标，请点击手牌选择目标。", true)
-			return
 		if board_target.is_empty():
 			_set_status("实体牌需要拖到合法放置位置。", true)
+			return
+		var requirement: Dictionary = card.ability_script.target_requirement() if card.ability_script != null else {}
+		if int(requirement.get("count", 0)) > 0:
+			# 方案 B：先把实体放下（入场事件延迟），再选入场能力目标。
+			_place_entity_with_deferred_enter(index, card, board_target, requirement)
 			return
 		_pending_card_index = index
 		_play_pending({"column": int(board_target.get("column", -1)), "slot": int(board_target.get("slot", -1))})
@@ -620,6 +748,38 @@ func _on_hand_drag_drop(index: int, global_position: Vector2) -> void:
 	# 无目标、随机目标、全体目标法术：拖到棋盘任意位置即可施放。
 	_pending_card_index = index
 	_play_pending({})
+
+
+## 方案 B：先放置实体（入场事件延迟），然后让玩家从合法目标里选入场能力目标。
+func _place_entity_with_deferred_enter(
+	index: int, card: CardData, board_target: Dictionary, requirement: Dictionary
+) -> void:
+	var column: int = int(board_target.get("column", -1))
+	var slot: int = int(board_target.get("slot", -1))
+	var result: Dictionary = engine.play_card(
+		player_side, index, {"column": column, "slot": slot}, true
+	)
+	_clear_pending()
+	if not bool(result.get("ok", false)):
+		_set_status(str(result.get("message", "出牌失败。")), true)
+		_refresh_all()
+		return
+	_deferred_enter_entity = _entity_at(column, player_side, slot)
+	if _deferred_enter_entity == null:
+		_refresh_all()
+		return
+	_pending_mode = "choose_enter"
+	_pending_choose_max = maxi(int(requirement.get("count", 0)), 1)
+	_pending_handles.clear()
+	_pending_candidates = engine.choose_candidates(
+		str(requirement.get("selector", "other_allies")), player_side
+	)
+	# 入场目标不能是刚放下的实体自己（other_allies 语义）。
+	_pending_candidates.erase(_deferred_enter_entity)
+	_set_status("已放下 %s：请选择最多 %d 个入场目标，然后点击“确认目标”。" % [
+		card.display_name(), _pending_choose_max,
+	])
+	_refresh_all()
 
 
 func _board_drop_target(global_position: Vector2) -> Dictionary:
@@ -766,6 +926,23 @@ func _on_slot_pressed(side: String, column: int, slot: int) -> void:
 		else:
 			_play_pending(move_target)
 		return
+	if _pending_mode == "choose_enter":
+		var enter_entity: BattleEntity = _entity_at(column, side, slot)
+		if enter_entity != null and _pending_candidates.has(enter_entity):
+			if _pending_handles.has(enter_entity):
+				_pending_handles.erase(enter_entity)
+			elif _pending_handles.size() < _pending_choose_max:
+				_pending_handles.append(enter_entity)
+			_set_status("已选择 %d/%d 个入场目标；点击“确认目标”结算。" % [
+				_pending_handles.size(), _pending_choose_max,
+			])
+			if _pending_handles.size() >= _pending_choose_max:
+				_on_confirm_targets_pressed()
+				return
+			_refresh_all()
+			return
+		_set_status("请选择高亮的实体作为入场目标。", true)
+		return
 	if _pending_mode == "choose_spell":
 		var target_entity: BattleEntity = _entity_at(column, side, slot)
 		if target_entity != null and _pending_candidates.has(target_entity):
@@ -850,6 +1027,23 @@ func _on_player_hero_pressed() -> void:
 
 
 func _on_hero_target(side: String) -> void:
+	if _pending_mode == "choose_enter":
+		var enter_hero: String = engine.hero_handle(side)
+		if _pending_candidates.has(enter_hero):
+			if _pending_handles.has(enter_hero):
+				_pending_handles.erase(enter_hero)
+			elif _pending_handles.size() < _pending_choose_max:
+				_pending_handles.append(enter_hero)
+			_set_status("已选择 %d/%d 个入场目标；点击“确认目标”结算。" % [
+				_pending_handles.size(), _pending_choose_max,
+			])
+			if _pending_handles.size() >= _pending_choose_max:
+				_on_confirm_targets_pressed()
+				return
+			_refresh_all()
+			return
+		_set_status("这个英雄不是可选的入场目标。", true)
+		return
 	if _pending_mode == "choose_spell" and _pending_candidates.has(engine.hero_handle(side)):
 		var hero_handle: String = engine.hero_handle(side)
 		if _pending_handles.has(hero_handle):
@@ -901,8 +1095,17 @@ func _on_end_phase_pressed() -> void:
 
 
 func _clear_pending() -> void:
+	# 兜底：如果还有“已放下、等入场目标”的实体，按当前已选目标立即结算，
+	# 避免它的入场事件被永远挂起（例如阶段切换/流程中断时）。
+	if _deferred_enter_entity != null:
+		var leftover_entity: BattleEntity = _deferred_enter_entity
+		var leftover_handles: Array = _pending_handles.duplicate()
+		_deferred_enter_entity = null
+		if engine != null and is_instance_valid(leftover_entity):
+			engine.resolve_pending_enter(leftover_entity, leftover_handles)
 	_pending_card_index = -1
 	_pending_mode = ""
+	_pending_choose_max = 0
 	_pending_candidates.clear()
 	_pending_handles.clear()
 	_pending_move_entity = null
@@ -970,10 +1173,22 @@ func _card_multi_target_requirement(card: CardData) -> Dictionary:
 
 
 func _update_confirm_targets_button() -> void:
-	_confirm_targets_button.visible = _pending_mode == "choose_spell"
+	_confirm_targets_button.visible = (
+		_pending_mode == "choose_spell" or _pending_mode == "choose_enter"
+	)
 
 
 func _on_confirm_targets_pressed() -> void:
+	if _pending_mode == "choose_enter":
+		var enter_entity: BattleEntity = _deferred_enter_entity
+		var enter_handles: Array = _pending_handles.duplicate()
+		_deferred_enter_entity = null
+		_clear_pending()
+		if enter_entity != null and is_instance_valid(enter_entity) and engine != null:
+			engine.resolve_pending_enter(enter_entity, enter_handles)
+		_set_status("入场效果已结算。")
+		_refresh_all()
+		return
 	if _pending_mode != "choose_spell":
 		return
 	var target: Dictionary = {"handles": _pending_handles.duplicate()}
@@ -984,6 +1199,8 @@ func _on_confirm_targets_pressed() -> void:
 
 
 func _pending_choose_limit() -> int:
+	if _pending_mode == "choose_enter":
+		return _pending_choose_max
 	var card: CardData = engine.hand_card(player_side, _pending_card_index)
 	if card == null or card.ability_script == null:
 		return 0
@@ -1078,24 +1295,47 @@ func _update_hero_bars() -> void:
 	_enemy_shield_durability_label.text = str(enemy_state.charge_shield_durability)
 	_player_info_label.text = "手牌 %d · 牌库 %d" % [player_state.hand_count(), player_state.deck_count()]
 	_enemy_info_label.text = "手牌 %d · 牌库 %d" % [enemy_state.hand_count(), enemy_state.deck_count()]
+	var hero_mode: String = _highlight_mode()
+	var hero_candidates: Array = _highlight_candidates()
 	var player_targetable: bool = (
-		_pending_mode in ["target", "choose_spell"]
-		and _pending_candidates.has(engine.hero_handle(player_side))
+		hero_mode in ["target", "choose_spell", "choose_enter"]
+		and hero_candidates.has(engine.hero_handle(player_side))
 	)
 	var enemy_targetable: bool = (
-		_pending_mode in ["target", "choose_spell"]
-		and _pending_candidates.has(engine.hero_handle(enemy_side))
+		hero_mode in ["target", "choose_spell", "choose_enter"]
+		and hero_candidates.has(engine.hero_handle(enemy_side))
 	)
 	_player_hero_button.modulate = Color(1.15, 1.08, 0.55, 1) if player_targetable else Color.WHITE
 	_enemy_hero_button.modulate = Color(1.15, 1.08, 0.55, 1) if enemy_targetable else Color.WHITE
 
 
-func _update_board() -> void:
-	var valid_slots: Array[Dictionary] = []
+## 高亮用的交互模式：优先真正的目标选择流程，其次拖拽预览。
+func _highlight_mode() -> String:
+	if _pending_mode != "":
+		return _pending_mode
+	return _drag_preview_mode
+
+
+## 高亮用的候选（实体或英雄句柄）：优先真正的目标选择流程，其次拖拽预览。
+func _highlight_candidates() -> Array:
+	if _pending_mode != "":
+		return _pending_candidates
+	return _drag_preview_candidates
+
+
+## 放置用的合法格位（{column, slot}）：优先真正的目标选择流程，其次拖拽预览。
+func _highlight_slots() -> Array[Dictionary]:
 	if _pending_mode == "place" and _pending_card_index >= 0:
 		var pending_card: CardData = engine.hand_card(player_side, _pending_card_index)
 		if pending_card != null:
-			valid_slots = engine.valid_slots(player_side, pending_card)
+			return engine.valid_slots(player_side, pending_card)
+	elif _drag_preview_mode == "place":
+		return _drag_preview_slots
+	return []
+
+
+func _update_board() -> void:
+	var valid_slots: Array[Dictionary] = _highlight_slots()
 	for column_index: int in range(_board_columns.size()):
 		var column_ui: Dictionary = _board_columns[column_index]
 		column_ui["env"].text = "第%d列·%s" % [column_index + 1, engine.environment_labels[column_index]]
@@ -1113,22 +1353,24 @@ func _update_slot_button(
 	valid_slots: Array[Dictionary],
 ) -> void:
 	var entity: BattleEntity = _entity_at(column, side, slot)
+	var mode: String = _highlight_mode()
+	var candidates: Array = _highlight_candidates()
 	var actionable: bool = false
 	if not _started or engine.winner != "":
 		actionable = false
-	elif _pending_mode == "place":
+	elif mode == "place":
 		if side == player_side:
 			for slot_info: Dictionary in valid_slots:
 				if int(slot_info.get("column", -1)) == column and int(slot_info.get("slot", -1)) == slot:
 					actionable = true
 					break
-	elif _pending_mode == "column":
+	elif mode == "column":
 		actionable = side == player_side
-	elif _pending_mode == "column_spell":
+	elif mode == "column_spell":
 		actionable = true
-	elif _pending_mode == "target":
-		actionable = entity != null and _pending_candidates.has(entity)
-	elif _pending_mode == "choose":
+	elif mode == "target":
+		actionable = entity != null and candidates.has(entity)
+	elif mode == "choose":
 		if side == player_side:
 			if entity == null:
 				for slot_info: Dictionary in valid_slots:
@@ -1136,8 +1378,10 @@ func _update_slot_button(
 						actionable = true
 						break
 			else:
-				actionable = _pending_candidates.has(entity)
-	elif _pending_mode == "move_position":
+				actionable = candidates.has(entity)
+	elif mode == "choose_enter":
+		actionable = entity != null and candidates.has(entity)
+	elif mode == "move_position":
 		actionable = (
 			_pending_move_entity != null
 			and side == _pending_move_entity.side
@@ -1145,8 +1389,8 @@ func _update_slot_button(
 		)
 	else:
 		actionable = false
-	if _pending_mode == "choose_spell":
-		actionable = entity != null and _pending_candidates.has(entity)
+	if mode == "choose_spell":
+		actionable = entity != null and candidates.has(entity)
 	_set_slot_highlight_overlay(button, actionable)
 	if entity == null:
 		if _entity_views.has(button):
@@ -1157,11 +1401,11 @@ func _update_slot_button(
 				hidden_view.visible = false
 		button.text = ""
 		if actionable and (
-			_pending_mode == "place"
-			or _pending_mode == "column"
-			or _pending_mode == "choose"
-			or _pending_mode == "move_position"
-			or _pending_mode == "column_spell"
+			mode == "place"
+			or mode == "column"
+			or mode == "choose"
+			or mode == "move_position"
+			or mode == "column_spell"
 		):
 			_apply_highlight_slot_style(button)
 			button.disabled = false
@@ -1183,13 +1427,14 @@ func _update_slot_button(
 	_views_by_entity_id[entity.entity_id] = view
 	view.set_highlight(
 		actionable and (
-			_pending_mode == "target"
-			or _pending_mode == "column"
-			or _pending_mode == "place"
-			or (_pending_mode == "choose" and _pending_candidates.has(entity))
-			or (_pending_mode == "choose_spell" and _pending_candidates.has(entity))
-			or (_pending_mode == "move_position" and actionable)
-			or _pending_mode == "column_spell"
+			mode == "target"
+			or mode == "column"
+			or mode == "place"
+			or (mode == "choose" and candidates.has(entity))
+			or (mode == "choose_spell" and candidates.has(entity))
+			or (mode == "choose_enter" and candidates.has(entity))
+			or (mode == "move_position" and actionable)
+			or mode == "column_spell"
 		)
 	)
 	button.text = ""
@@ -1219,6 +1464,7 @@ func _rebuild_hand() -> void:
 	for child: Node in _hand_row.get_children():
 		_hand_row.remove_child(child)
 		child.queue_free()
+	_hand_tiles.clear()
 	if engine == null:
 		return
 	var state: BattlePlayerState = engine.players[player_side]
@@ -1255,6 +1501,7 @@ func _rebuild_hand() -> void:
 		# 单击手牌只弹出信息介绍（和长按实体同一个弹窗），不再打出；出牌只能靠拖拽。
 		tile.pressed.connect(_on_hand_card_info.bind(index))
 		tile.gui_input.connect(_on_hand_tile_gui_input.bind(index))
+		_hand_tiles.append(tile)
 		var playable: bool = _is_hand_card_playable(card, index)
 		# 单击只负责弹信息，所以不能把按钮 disabled（disabled 会吞掉点击）；
 		# 能不能打出由边框高亮提示，真正的校验在拖拽落点逻辑里。
@@ -1360,8 +1607,13 @@ func _process(delta: float) -> void:
 	_update_long_press(delta)
 	if engine == null or not _started:
 		return
+	# 拖拽兜底：拖拽已经结束但预览/副本还留着时收掉。
+	if not _hand_drag_active and (_drag_ghost != null or not _drag_preview_mode.is_empty()):
+		_end_drag_preview()
+	if _hand_drag_active and _hand_drag_started:
+		_update_drag_ghost_position()
 	# 手牌实例（费用/攻击加成）变了：每帧最多重建一次，避免一事件一次重建。
-	if _hand_dirty:
+	if _hand_dirty and not _hand_drag_active:
 		_hand_dirty = false
 		_rebuild_hand()
 	var key: String = _phase_key()

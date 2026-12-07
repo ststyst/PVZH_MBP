@@ -3766,3 +3766,47 @@ func test_bounce_death_check_only_resolves_itself() -> void:
 	engine.apply_buff_handle(bounced, "bounce")
 	assert_false(bounced.alive, "被弹回的实体应先结算自身死亡")
 	assert_true(other.alive, "其他 0 血实体不应被弹回顺带结算")
+
+
+func test_entity_enter_targets_deferred_until_resolved() -> void:
+	var engine: BattleEngine = _started_engine()
+	var ally: BattleEntity = engine.summon_card("p", _make_test_card("pvzh:test_defer_ally", ""), 2, 0)
+	ally.attack = 2
+	ally.health = 2
+	var card: CardData = _make_test_card(
+		"pvzh:test_defer_enter",
+		"when enter:\n    choose(1, 'other_allies')\n    buff_stats(chosen, 1, 1)"
+	)
+	var state: BattlePlayerState = engine.players["p"]
+	_set_hand(engine, "p", [card.card_id])
+	state.energy = 10
+	engine.phase = BattleEngine.PHASE_HAND
+	engine.active_side = "p"
+	var result: Dictionary = engine.play_card("p", 0, {"column": 0, "slot": 0}, true)
+	assert_true(bool(result.get("ok", false)), "延迟入场也应能先放下实体")
+	var placed: BattleEntity = engine._entity_at(0, "p", 0)
+	assert_true(placed != null, "延迟入场应先把实体放上场")
+	assert_true(engine.has_pending_enter(placed), "入场事件应处于等待目标状态")
+	assert_eq(ally.attack, 2, "选目标前不应结算入场效果（攻击）")
+	assert_eq(ally.health, 2, "选目标前不应结算入场效果（生命）")
+	engine.resolve_pending_enter(placed, [ally])
+	assert_false(engine.has_pending_enter(placed), "结算后不再等待目标")
+	assert_eq(ally.attack, 3, "结算后入场效果生效（攻击 +1）")
+	assert_eq(ally.health, 3, "结算后入场效果生效（生命 +1）")
+
+	# 对照：不延迟时入场事件在打出瞬间结算；没有目标就什么也不加。
+	var engine2: BattleEngine = _started_engine()
+	var ally2: BattleEntity = engine2.summon_card("p", _make_test_card("pvzh:test_defer_ally2", ""), 2, 0)
+	ally2.attack = 2
+	ally2.health = 2
+	var card2: CardData = _make_test_card(
+		"pvzh:test_immediate_enter",
+		"when enter:\n    choose(1, 'other_allies')\n    buff_stats(chosen, 1, 1)"
+	)
+	var state2: BattlePlayerState = engine2.players["p"]
+	_set_hand(engine2, "p", [card2.card_id])
+	state2.energy = 10
+	engine2.phase = BattleEngine.PHASE_HAND
+	engine2.active_side = "p"
+	assert_true(bool(engine2.play_card("p", 0, {"column": 0, "slot": 0}).get("ok", false)))
+	assert_eq(ally2.attack, 2, "未指定目标时入场选择为空，不应加成")
