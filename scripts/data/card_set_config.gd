@@ -23,7 +23,9 @@ const REQUIRED_COLUMNS: Array[String] = ["type", "name"]
 
 
 ## 读取配置文件；返回错误/警告列表（空数组表示完全正常）。
-func load_file(path: String) -> Array[String]:
+## allow_existing_categories：合并到已有配置（例如编译时在其上叠加目录 config.csv）时，
+## 允许 class_category 重复出现（不报错、保留已有定义）。
+func load_file(path: String, allow_existing_categories: bool = false) -> Array[String]:
 	var problems: Array[String] = []
 	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
 	if file == null:
@@ -64,7 +66,7 @@ func load_file(path: String) -> Array[String]:
 				_add_entry(classes, class_labels, entry_name, entry_label)
 			"class_category":
 				var raw_members: String = _cell(row, header, "members")
-				_add_class_category(entry_name, entry_label, raw_members, problems)
+				_add_class_category(entry_name, entry_label, raw_members, problems, allow_existing_categories)
 			"tribe":
 				_add_entry(tribes, tribe_labels, entry_name, entry_label)
 			"neutral_class":
@@ -142,12 +144,14 @@ func _add_class_category(
 	label: String,
 	members_text: String,
 	problems: Array[String],
+	allow_existing: bool = false,
 ) -> void:
 	var category: String = category_id.strip_edges().to_lower()
 	if category.is_empty():
 		return
 	if class_categories.has(category):
-		problems.append("职业类别重复：%s" % category)
+		if not allow_existing:
+			problems.append("职业类别重复：%s" % category)
 		return
 	var members: Array[String] = []
 	for raw_member: String in members_text.split(","):

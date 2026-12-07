@@ -144,7 +144,7 @@ CSV 的 `keywords` 列支持 `id:数值`，一张牌可以同时有多个词缀�
 载入时编译到 `CardData.ability_script`；语法/语义错误记入 `CardDatabase.load_errors`。
 
 - **锦囊（spell）**：顶层语句在打出时执行一次；不能用 `when` 块。
-- **环境（environment）**：顶层语句在打出时执行；打出时会把所选列的环境改为这张环境牌；不能用 `when` 块。
+- **环境（environment）**：顶层语句在放置时执行；打出时会把所选列的环境改为这张环境牌；**可以**写 `when` 事件块（按环境所在列触发）。
 - **实体（entity）**：能力属于召唤出的实体，必须写在 `when` 事件块里；实体牌本身没有锦囊式打出效果。
 
 ```csv
@@ -168,11 +168,10 @@ when enter(side == 'enemy' and attack > 3):
 when die: heal(hero, 3)
 ```
 
-事件：`enter / die / attack / attacked / healed / attack_changed / health_changed`；
-过滤字段：`side`（`self/ally/enemy`，`any` 通配）、`class`、`has_tribe("pea")`、`attack/health/shield`。
-不写过滤 = 只响应自己。
+事件、过滤字段、查询与原语的完整列表见 `docs/EffectDsl.md`（例如 `when die: heal(hero, 3)`、`when spell_phase_start(phase_side == 'enemy'): ...`）。
+不写过滤 = 只响应自己（阶段事件除外，见 `docs/EffectDsl.md` 的 7.2 与 13）。
 
-完整语法见 `docs/EffectDsl.md`。
+完整语法见 `docs/EffectDsl.md`，换表/编译/替换官方数据的完整流程见 `docs/CardCsvWorkflow.md`。
 
 ## 三、内部命名与模组
 
@@ -209,13 +208,15 @@ green_knight,绿影骑士,p,"solar,guardian","fireball,armor_up"
 
 - 待编译目录：`user://card_packs/import/`（放 `config.csv` / `cards.csv`）。
 - 调用 `DeveloperTools.compile_card_set()`（源码目录可指定）：
-  - 校验全局配置、职业/稀有度/词缀/流派、数值规则（费用必须为正、实体生命 ≥1 等）、伪代码语法与实体/锦囊/环境语义、
+  - 校验全局配置、职业/稀有度/词缀/流派、数值规则（费用不能为负、实体生命 ≥1、攻/防 ≥0 等）、伪代码语法与实体/锦囊/环境语义、
     `deck_includable` 必须为 0/1；
   - 报错写入 `user://card_packs/compile_report.txt`，带行号与原因；
   - 全部通过时生成 `user://card_packs/compiled/<命名空间>.cardpack`（已编译能力程序，跳过运行时解析）。
 - 启动时若存在 `user://card_packs/compiled/official.cardpack`，`CardDatabase` 会优先读取它（更快）；
   删除该文件或调用 `clear_compiled_official_pack()` 即回退 CSV。
 - 模组同样走编译流程：内部 ID 使用 `<作者.模组>:<英文名>` 命名空间，产物可随模组分发。
+
+> **换一整套 CSV 并替换官方数据**的完整步骤（准备 → 编译 → 生效 → 回退 → 常见错误）见 [`docs/CardCsvWorkflow.md`](../../docs/CardCsvWorkflow.md)。
 
 ## 七、经济数值（按稀有度）
 

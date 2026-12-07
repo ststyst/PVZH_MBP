@@ -6,6 +6,7 @@
 > [`docs/Charter.md`](docs/Charter.md)、[`docs/Architecture.md`](docs/Architecture.md)、
 > [`docs/Conventions.md`](docs/Conventions.md)、[`docs/Roadmap.md`](docs/Roadmap.md)。
 > **接口清单见 [`docs/Api.md`](docs/Api.md)**（供 UI 开发直接接入）。
+> **换一套 CSV 并替换官方卡牌数据的完整流程见 [`docs/CardCsvWorkflow.md`](docs/CardCsvWorkflow.md)**。
 
 ## 当前状态：M0 工程基座 + 登录/存档/全局 API
 

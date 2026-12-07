@@ -52,7 +52,8 @@ static func compile_pack(
 	# 合并该目录自己的 config.csv（如果存在）
 	var config_path: String = source_dir.path_join("config.csv")
 	if FileAccess.file_exists(config_path):
-		for problem: String in config.load_file(config_path):
+		# 合并到 base_config 时，官方配置里已有的 class_category 不应算“重复”。
+		for problem: String in config.load_file(config_path, base_config != null):
 			errors.append("config.csv：%s" % problem)
 	elif base_config == null:
 		errors.append("缺少 config.csv（且未提供官方全局配置作为基础）。")
