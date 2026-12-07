@@ -54,6 +54,10 @@ var _drag_preview_slots: Array[Dictionary] = []
 ## 当前被拖拽的手牌 tile 与跟随鼠标的显示副本。
 var _drag_tile: CardTile = null
 var _drag_ghost: CardTile = null
+## 最近一次拖拽结束的时刻（毫秒），用于隔离拖拽与单击。
+var _drag_end_msec: int = 0
+## 拖拽结束后这段时间内的手牌 click 一律视为拖拽收尾，不弹信息（毫秒）。
+const DRAG_CLICK_GUARD_MS: int = 350
 ## 手牌区当前显示中的 CardTile（按手牌索引），拖拽时用来隐藏原牌。
 var _hand_tiles: Array[CardTile] = []
 var _phase_remaining: float = 0.0
@@ -539,6 +543,9 @@ func _on_hand_tile_gui_input(event: InputEvent, index: int) -> void:
 		elif _hand_drag_active:
 			_hand_drag_active = false
 			if _hand_drag_started:
+				# 记录拖拽结束时刻：Button 的 pressed 信号可能在这次释放之前或之后发出，
+				# 所以不能只靠一个一次性标志，用时间窗彻底隔开“单击=看信息”和“拖拽=出牌”。
+				_drag_end_msec = Time.get_ticks_msec()
 				_suppress_hand_click = true
 				_hand_drag_started = false
 				_hand_drag_index = -1
@@ -607,7 +614,8 @@ func _end_drag_preview() -> void:
 	_drag_preview_slots.clear()
 	_destroy_drag_ghost()
 	if _drag_tile != null and is_instance_valid(_drag_tile):
-		_drag_tile.visible = true
+		# 用透明度隐藏（不改变 visible）：visible=false 可能让按钮收不到这次释放事件。
+		_drag_tile.modulate.a = 1.0
 	_drag_tile = null
 	# 只关高亮，不重建手牌（拖拽释放时重建会释放正在收事件的 tile）。
 	if engine != null:
@@ -642,7 +650,9 @@ func _create_drag_ghost(index: int) -> void:
 	_drag_ghost = ghost
 	_drag_tile = _hand_tile_by_index(index)
 	if _drag_tile != null:
-		_drag_tile.visible = false
+		# 只把原牌变透明，不做 visible=false：按钮在拖拽中仍要能收到释放事件，
+		# 否则松手时收不到 gui_input、打不出牌（还会被当成一次单击）。
+		_drag_tile.modulate.a = 0.0
 	_update_drag_ghost_position()
 
 
@@ -835,10 +845,18 @@ func _has_remaining_choose_candidates() -> bool:
 
 ## 单击手牌：只弹出卡牌信息介绍（与长按实体同一个弹窗），不再打出。
 ## 2026-12-07 起，出牌方式只剩「拖拽到手牌安全区之外松手」（见 _on_hand_drag_drop）。
+## 关键：单击与拖拽**绝不能**同时触发——pressed 信号与拖拽释放的先后顺序不可靠，
+## 所以这里用「拖拽已开始 / 拖拽刚结束 / 一次性吞点击」三重判断把两者彻底隔开。
 func _on_hand_card_info(index: int) -> void:
 	if _suppress_hand_click:
 		# 拖拽结束后的那次 click 直接吞掉，避免顺带弹出信息窗。
 		_suppress_hand_click = false
+		return
+	if _hand_drag_started:
+		# pressed 先于释放处理到达：这次按下已经演变成拖拽，不再当作单击。
+		return
+	if Time.get_ticks_msec() - _drag_end_msec < DRAG_CLICK_GUARD_MS:
+		# 释放处理已经跑完（拖拽刚结束）但 pressed 才到：同样不弹信息。
 		return
 	if engine == null:
 		return
@@ -1617,7 +1635,16 @@ func _process(delta: float) -> void:
 	_update_long_press(delta)
 	if engine == null or not _started:
 		return
-	# 拖拽兜底：拖拽已经结束但预览/副本还留着时收掉。
+	# 拖拽兜底 1：左键已经松开但没收到释放事件（例如按钮被隐藏/焦点丢失）→ 主动收尾。
+	if _hand_drag_active and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_hand_drag_active = false
+		if _hand_drag_started:
+			_drag_end_msec = Time.get_ticks_msec()
+			_suppress_hand_click = true
+		_hand_drag_started = false
+		_hand_drag_index = -1
+		_end_drag_preview()
+	# 拖拽兜底 2：拖拽已经结束但预览/副本还留着时收掉。
 	if not _hand_drag_active and (_drag_ghost != null or not _drag_preview_mode.is_empty()):
 		_end_drag_preview()
 	if _hand_drag_active and _hand_drag_started:
