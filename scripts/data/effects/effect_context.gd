@@ -64,7 +64,6 @@ func filter_values(_handle) -> Dictionary:
 func set_damage_source(_handle) -> void:
 	pass
 
-
 func get_damage_source() -> Variant:
 	return null
 
@@ -123,6 +122,19 @@ func highest_health(_side_filter: String) -> int:
 
 func lowest_health(_side_filter: String) -> int:
 	return 0
+
+
+# ----- 阶段事件事实 -----
+# 阶段开始/结束事件（hand_phase_start 等）派发期间写入，供 when 过滤条件读取。
+# phase_event_name：当前阶段 id（hand / spell / combat / turn_end / special）；
+# phase_event_side：阶段所属阵营（p / z）；空字符串表示无阵营（如战斗阶段）。
+var phase_event_name: String = ""
+var phase_event_side: String = ""
+
+
+## 阶段所属阵营相对技能拥有者的关系：ally / enemy；无阵营阶段返回空字符串。
+func phase_side_fact() -> String:
+	return ""
 
 
 # ----- 原语（以单个实体句柄为参数） -----
@@ -216,6 +228,31 @@ func move_entity(_target, _column: int, _slot: int) -> bool:
 func move_entity_to_chosen_position(_target) -> bool:
 	push_warning("EffectContext.move_entity_to_chosen_position 未实现：需要战斗层提供")
 	return false
+
+
+## 沿列方向相对移动（column_delta 为正右/为负左），保持原格位；不合法时静默失败。
+func move_entity_relative(_target, _column_delta: int) -> bool:
+	return false
+
+
+## 把 target 变形为 source 这张牌（在 target 原位置召唤同名牌）。
+func transform_into(_target, _source) -> bool:
+	return false
+
+
+## 直接设置实体的攻击力（基础/当前值），不低于 0。
+func set_attack(_target, _value: int) -> bool:
+	return false
+
+
+## 修改某阵营手牌费用（filter_text 为空表示全部手牌）；delta 为负数表示减费。
+func reduce_hand_costs(_side_filter: String, _filter_text: String, _delta: int) -> int:
+	return 0
+
+
+## 基准列上“靠前”的敌方实体句柄；没有则返回 null。
+func front_enemy() -> Variant:
+	return null
 
 
 ## 从卡牌数据库按筛选条件随机塞入牌库/手牌；target 为英雄或实体句柄。

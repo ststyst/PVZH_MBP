@@ -474,6 +474,53 @@ func move_entity_to_chosen_position(target) -> bool:
 	return engine.move_entity_handle(target, chosen_column, chosen_slot)
 
 
+## 沿列方向相对移动（负数向左），保持原格位；不合法时静默失败。
+func move_entity_relative(target, column_delta: int) -> bool:
+	if _spell_immunity_applies(target):
+		return false
+	return engine.move_entity_relative_handle(target, column_delta)
+
+
+## 把 target 变形为 source 这张牌（在 target 原位置召唤同名牌）。
+func transform_into(target, source) -> bool:
+	if _spell_immunity_applies(target):
+		return false
+	return engine.transform_entity_into_handle(target, source)
+
+
+## 直接设置实体攻击力（不低于 0）。
+func set_attack(target, value: int) -> bool:
+	if _spell_immunity_applies(target):
+		return false
+	return engine.set_attack_handle(target, value)
+
+
+## 修改某阵营手牌费用（filter_text 为空 = 全部手牌；delta 为负 = 减费）。
+func reduce_hand_costs(side_filter: String, filter_text: String, delta: int) -> int:
+	var side: String = caster_side
+	if side_filter.strip_edges().to_lower() == "enemy":
+		side = engine.opposite_side(caster_side)
+	return engine.reduce_hand_costs(side, filter_text, delta)
+
+
+## 基准列上“靠前”的敌方实体；没有则返回 null。
+func front_enemy() -> Variant:
+	var column: int = base_column
+	if column < 0 and _self_handle is BattleEntity:
+		column = (_self_handle as BattleEntity).column
+	if column < 0:
+		return null
+	var wanted_side: String = engine.opposite_side(caster_side)
+	var candidates: Array[BattleEntity] = engine.alive_entities(column, wanted_side)
+	return candidates[0] if not candidates.is_empty() else null
+
+
+func phase_side_fact() -> String:
+	if phase_event_side.is_empty():
+		return ""
+	return "ally" if phase_event_side == caster_side else "enemy"
+
+
 func add_random_cards(
 	zone: String, target, count: int, filter_text: String, cost_delta: int = 0,
 	keyword: String = "", attack_bonus: int = 0, health_bonus: int = 0, shield_bonus: int = 0,

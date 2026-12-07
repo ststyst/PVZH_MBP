@@ -92,8 +92,8 @@ static func compile_pack(
 		if not config.has_rarity(rarity):
 			errors.append("%s：稀有度不在全局配置中（%s）。" % [row_label, rarity])
 		var cost: int = _int_cell(row, header, "cost", "费用", row_label, errors)
-		if cost <= 0:
-			errors.append("%s：费用必须为正数（当前 %d）。" % [row_label, cost])
+		if cost < 0:
+			errors.append("%s：费用不能为负数（当前 %d）。" % [row_label, cost])
 		var attack: int = _int_cell(row, header, "attack", "攻击力", row_label, errors)
 		if attack < 0:
 			errors.append("%s：攻击力不能为负数（当前 %d）。" % [row_label, attack])

@@ -253,3 +253,41 @@ func test_entities_matching_parses() -> void:
 func test_entities_matching_rejects_three_args() -> void:
 	var script: CardEffectScript = _parse("destroy(entities_matching(a, b, c))")
 	assert_true(script.has_errors(), "entities_matching 只接受 1–2 个参数")
+
+
+func test_phase_events_parse() -> void:
+	var source: String = (
+		"when spell_phase_start(phase_side == 'enemy'): add_marker('x', 1)\n"
+		+ "when combat_phase_start: deal_damage(all_enemies, 1)\n"
+		+ "when turn_end_phase_end: gain_energy(1)"
+	)
+	var script: CardEffectScript = _parse(source)
+	assert_false(script.has_errors(), "阶段事件应能解析：%s" % [script.errors])
+	assert_eq(script.events.size(), 3, "三个阶段事件块都应保留")
+
+
+func test_new_primitives_and_queries_parse() -> void:
+	var primitive_source: String = (
+		"set_attack(self, 3); move_entity_by(event, -1); "
+		+ "transform_into(self, event); reduce_hand_costs('ally', 'kind == \"spell\"', -1)"
+	)
+	var primitives: CardEffectScript = _parse(primitive_source)
+	assert_false(primitives.has_errors(), "新原语应能解析：%s" % [primitives.errors])
+	var queries: CardEffectScript = _parse(
+		"if column_abs(self) >= 2 and is_entity(front_enemy()): destroy(front_enemy())"
+	)
+	assert_false(queries.has_errors(), "新查询应能解析：%s" % [queries.errors])
+
+
+func test_evolved_choose_is_target_requirement() -> void:
+	var source: String = (
+		"evolve('keyword == \"team_up\"')\n"
+		+ "when evolved:\n"
+		+ "    choose(1, 'enemy_entities')\n"
+		+ "    destroy(chosen)"
+	)
+	var script: CardEffectScript = _parse(source)
+	assert_false(script.has_errors(), "进化事件里的 choose 应能解析：%s" % [script.errors])
+	var requirement: Dictionary = script.target_requirement()
+	assert_eq(int(requirement.get("count", 0)), 1, "when evolved 里的 choose 应被识别为选目标需求")
+	assert_eq(str(requirement.get("selector", "")), "enemy_entities")

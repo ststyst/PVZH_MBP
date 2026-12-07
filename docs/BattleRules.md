@@ -19,6 +19,8 @@
 
 ## 二、卡牌类型与费用
 
+- 费用可以为 **0**（编译器只拒绝负数）；实体生命值必须 ≥ 1，攻击力/防御力可以 ≥ 0
+
 ### 实体牌 `entity`
 
 - 打出后召唤到场上
@@ -36,6 +38,7 @@
 
 - 放置到某一列
 - 视为「**不占放置位置的实体**」：能力范围与实体牌基本一致，可以写 `when` 事件块（按环境所在列触发）
+- 可以监听阶段事件：`hand_phase_start` / `hand_phase_end` / `spell_phase_start` / `spell_phase_end` / `combat_phase_start` / `combat_phase_end` / `turn_end_phase_start` / `turn_end_phase_end` / `special_phase_start` / `special_phase_end`（每个阶段边界整场一次，环境每列各响应一次）
 - 放置时先执行顶层语句（只执行一次），之后靠 `when` 事件与 `environment_grant_*` 持续生效
 - 环境事件的作用范围：
   - 实体事件（`enter` / `die` / `damaged` / `attack` …）：只响应**同列**实体的事件
@@ -96,6 +99,19 @@
 - 按列依次结算
 - 结算攻击、伤害、死亡、反伤、狂热等
 - 战斗阶段结束后检查特殊回合
+
+### 阶段开始 / 结束事件（2026-12-07）
+
+每个阶段边界都会派发事件，卡牌可以用 `when <事件>:` 监听；实体与底座按自身响应，环境每列各响应一次。
+事件没有目标实体（`event` 为 null），用 `phase`（hand / spell / combat / turn_end / special）与 `phase_side`（相对本能力拥有者的 `ally` / `enemy`，无阵营阶段为空）判断：
+
+| 事件 | 触发点 |
+|---|---|
+| `hand_phase_start` / `hand_phase_end` | Z 方与 P 方的出牌阶段各自开始/结束（双方各一次） |
+| `spell_phase_start` / `spell_phase_end` | Z 方锦囊与环境阶段开始（揭示墓碑前）/ 结束 |
+| `combat_phase_start` / `combat_phase_end` | 战斗阶段开始（列结算前）/ 全部列结算完成 |
+| `turn_end_phase_start` / `turn_end_phase_end` | 回合结束阶段开始 / 结束（`turn_end` 事件仍在其中逐实体结算） |
+| `special_phase_start` / `special_phase_end` | 充能护盾特殊回合开始 / 结束 |
 
 #### 逐列结算的粒度（2026-11-28）
 

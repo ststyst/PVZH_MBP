@@ -72,6 +72,11 @@ var combat_columns_resolved: int = 0
 var _combat_resolution_open: bool = false
 ## 延迟入场的实体（play_card 的 defer_enter=true：先放下、选完入场目标再触发 enter）。
 var _pending_enter_entities: Array[BattleEntity] = []
+## 延迟结算的进化实体（defer_enter 时 when evolved 也一起延后，选完目标再触发）。
+var _pending_evolved_entities: Array[BattleEntity] = []
+## 阶段事件派发期间的阶段名与阶段所属阵营（runner 会读进 phase / phase_side 事实）。
+var _phase_event_name: String = ""
+var _phase_event_side: String = ""
 var winner: String = ""
 var log_entries: Array[String] = []
 var mulligan_ready: Dictionary = {SIDE_P: false, SIDE_Z: false}
@@ -409,6 +414,7 @@ func _maybe_begin_special_turn(resume_phase: String, turn_end_resolved: bool = f
 	phase = PHASE_SPECIAL
 	active_side = ""
 	_log("特殊回合：等待 %s 选择超能力" % "、".join(_special_pending_sides))
+	_fire_phase_boundary("special_phase_start", PHASE_SPECIAL, "")
 	changed.emit()
 	return true
 
@@ -484,6 +490,7 @@ func _finish_special_turn() -> void:
 	_special_resume_phase = ""
 	_special_resume_active_side = ""
 	_special_turn_end_resolved = false
+	_fire_phase_boundary("special_phase_end", PHASE_SPECIAL, "")
 	phase = resume_phase
 	active_side = resume_side
 	if phase == PHASE_TURN_END:
@@ -630,6 +637,8 @@ func advance_phase() -> void:
 		return
 	if winner != "":
 		return
+	# 当前阶段结束事件（hand/spell/combat/turn_end/special）。
+	_fire_phase_boundary(_phase_end_event_name(phase), phase, active_side)
 	# 当前阶段结束：清掉“中止抽牌”（每阶段结束时清零）。
 	clear_draw_block_markers()
 	match phase:
@@ -637,10 +646,12 @@ func advance_phase() -> void:
 			if active_side == SIDE_Z:
 				active_side = SIDE_P
 				_log("p 阵营出牌阶段")
+				_fire_phase_boundary("hand_phase_start", PHASE_HAND, SIDE_P)
 			else:
 				phase = PHASE_SPELL
 				active_side = SIDE_Z
 				_log("z 阵营锦囊与环境阶段")
+				_fire_phase_boundary("spell_phase_start", PHASE_SPELL, SIDE_Z)
 				_reveal_tombstones()
 				if winner != "":
 					return
@@ -648,6 +659,9 @@ func advance_phase() -> void:
 			phase = PHASE_COMBAT
 			active_side = ""
 			_log("对战回合：开始逐列结算")
+			_fire_phase_boundary("combat_phase_start", PHASE_COMBAT, "")
+			if winner != "":
+				return
 			if combat_step_mode:
 				# 逐列模式：这里只做准备，列结算由外部逐列推进（UI 等动画、联机同步点）。
 				_begin_stepped_combat()
@@ -664,6 +678,7 @@ func advance_phase() -> void:
 ## 对战阶段全部列结算完成后的收尾：清标志物、特殊回合、回合结束、进入下一回合。
 ## 一次性结算与逐列结算共用，保证两条路径的规则顺序完全一致。
 func _finish_combat_phase_sequence() -> void:
+	_fire_phase_boundary("combat_phase_end", PHASE_COMBAT, "")
 	# 战斗阶段结束：清“中止抽牌”。
 	clear_draw_block_markers()
 	if winner == "" and not _special_pending_sides.is_empty():
@@ -672,7 +687,10 @@ func _finish_combat_phase_sequence() -> void:
 	if winner == "":
 		phase = PHASE_TURN_END
 		_log("回合结束效果结算")
+		_fire_phase_boundary("turn_end_phase_start", PHASE_TURN_END, "")
 		_resolve_turn_end()
+		if winner == "":
+			_fire_phase_boundary("turn_end_phase_end", PHASE_TURN_END, "")
 		# 回合结束阶段结束：清“中止抽牌”。
 		clear_draw_block_markers()
 	_clear_hero_shields()
@@ -732,6 +750,7 @@ func _start_next_turn() -> void:
 			draw_cards(side, draw_count)
 	phase = PHASE_HAND
 	active_side = SIDE_Z
+	_fire_phase_boundary("hand_phase_start", PHASE_HAND, SIDE_Z)
 	if not _special_pending_sides.is_empty() and _maybe_begin_special_turn(PHASE_HAND):
 		return
 	_log("第 %d 回合：z 阵营实体牌阶段" % turn)
@@ -1110,7 +1129,7 @@ func play_card(side: String, hand_index: int, target: Dictionary = {}, defer_ent
 			if evolved_entity.alive and evolved_card != null and card.ability_script != null:
 				var filter := CardFilter.new()
 				if filter.parse(card.ability_script.evolve_filter_text) and filter.matches(evolved_card):
-					_fire_event("evolved", evolved_entity)
+					_defer_or_fire_evolved(evolved_entity, defer_enter)
 			return _finish_card_play(card)
 		if mounted_from != null:
 			# 底座被放置实体：只移除底座并触发它的 mounted 能力；
@@ -1391,21 +1410,38 @@ func _defer_or_fire_enter(entity: BattleEntity, target_handles: Array, defer_ent
 		_fire_event("enter", entity, target_handles)
 
 
+## 进化事件：延迟模式下和 enter 一起挂起（进化也是特殊入场，需要先选目标）。
+func _defer_or_fire_evolved(entity: BattleEntity, defer_enter: bool) -> void:
+	if entity == null:
+		return
+	if defer_enter:
+		_pending_evolved_entities.append(entity)
+		return
+	_fire_event("evolved", entity)
+
+
 ## 延迟入场的实体是否还在等目标（UI 用来做兜底结算）。
 func has_pending_enter(entity: BattleEntity) -> bool:
 	return entity != null and _pending_enter_entities.has(entity)
 
 
-## 选完入场目标后调用：结算被延迟的 enter 事件（幂等，重复调用无副作用）。
+## 选完入场目标后调用：结算被延迟的 enter / evolved 事件（幂等，重复调用无副作用）。
 func resolve_pending_enter(entity: BattleEntity, handles: Array = []) -> void:
-	if entity == null or not _pending_enter_entities.has(entity):
+	if entity == null:
+		return
+	var had_enter: bool = _pending_enter_entities.has(entity)
+	var had_evolved: bool = _pending_evolved_entities.has(entity)
+	if not had_enter and not had_evolved:
 		return
 	_pending_enter_entities.erase(entity)
+	_pending_evolved_entities.erase(entity)
 	if not entity.alive:
 		return
 	_begin_effect_resolution()
-	if not entity.has_buff("buried"):
+	if had_enter and not entity.has_buff("buried"):
 		_fire_event("enter", entity, handles)
+	if had_evolved and entity.alive:
+		_fire_event("evolved", entity, handles)
 	_flush_damage_dealt()
 	_flush_deaths()
 	_check_game_over()
@@ -1767,6 +1803,61 @@ func move_entity_handle(handle: Variant, column: int, slot: int) -> bool:
 	return false
 
 
+## 相对列移动（正数向右、负数向左），保持原格位；原格位不合法时尝试另一格位。
+func move_entity_relative_handle(handle: Variant, column_delta: int) -> bool:
+	if not handle is BattleEntity or column_delta == 0:
+		return false
+	var entity: BattleEntity = handle
+	if not entity.alive:
+		return false
+	var target_column: int = entity.column + column_delta
+	if target_column < 0 or target_column >= COLUMN_COUNT:
+		return false
+	if move_entity(entity, target_column, entity.slot):
+		return true
+	var other_slot: int = SLOT_NORMAL if entity.slot == SLOT_TEAM_UP else SLOT_TEAM_UP
+	return move_entity(entity, target_column, other_slot)
+
+
+## 直接把实体的攻击力设为 value（不低于 0）。用于“攻击力基础值变为 X”这类效果。
+func set_attack_handle(handle: Variant, value: int) -> bool:
+	if not handle is BattleEntity:
+		return false
+	var entity: BattleEntity = handle
+	if not entity.alive:
+		return false
+	entity.attack = maxi(value, 0)
+	display_state_changed.emit(entity)
+	changed.emit()
+	return true
+
+
+## 修改某阵营手牌费用：filter_text 为空表示全部手牌；delta 为负数表示减费。
+func reduce_hand_costs(side: String, filter_text: String, delta: int) -> int:
+	if delta == 0:
+		return 0
+	var state: BattlePlayerState = players.get(side, null)
+	if state == null:
+		return 0
+	var trimmed: String = filter_text.strip_edges()
+	var filter := CardFilter.new()
+	if not trimmed.is_empty() and not filter.parse(trimmed):
+		return 0
+	var touched: int = 0
+	for instance: BattleCardInstance in state.hand:
+		var card: CardData = get_card(instance.card_id)
+		if card == null:
+			continue
+		if not trimmed.is_empty() and not filter.matches(card):
+			continue
+		instance.cost_delta += delta
+		touched += 1
+	if touched > 0:
+		_log("%s 的 %d 张手牌费用变化 %+d" % [side.to_upper(), touched, delta])
+		changed.emit()
+	return touched
+
+
 ## 服务器权威命令入口：所有客户端意图都应通过这里校验后执行。
 func execute_command(side: String, command: Dictionary) -> Dictionary:
 	var command_type: String = str(command.get("type", command.get("command", "")))
@@ -1843,6 +1934,32 @@ func transform_entity_handle(handle: Variant, filter_text: String, grant_keyword
 	var new_entity: BattleEntity = summon_card(side, new_card, column, slot)
 	if not grant_keyword.is_empty():
 		give_keyword_handle(new_entity, grant_keyword, 0)
+	_fire_event("enter", new_entity)
+	_fire_event("transformed", new_entity)
+	changed.emit()
+	return true
+
+
+## 把 target 变形为 source 这张牌（在 target 原位置召唤同名牌）。
+## target 与 source 相同、或 source 不是实体时不做任何事。
+func transform_entity_into_handle(handle: Variant, source: Variant) -> bool:
+	if not handle is BattleEntity or not source is BattleEntity:
+		return false
+	var old_entity: BattleEntity = handle
+	var source_entity: BattleEntity = source
+	if old_entity == source_entity:
+		return false
+	if not old_entity.alive or not source_entity.alive:
+		return false
+	var card: CardData = source_entity.card
+	if card == null:
+		return false
+	var side: String = old_entity.side
+	var column: int = old_entity.column
+	var slot: int = old_entity.slot
+	_log("%s 变形为 %s" % [old_entity.display_name(), card.display_name()])
+	remove_entity_handle(old_entity)
+	var new_entity: BattleEntity = summon_card(side, card, column, slot)
 	_fire_event("enter", new_entity)
 	_fire_event("transformed", new_entity)
 	changed.emit()
@@ -3107,6 +3224,8 @@ func _fire_event(event_name: String, event_entity: Variant, chosen_targets: Arra
 		context.set_event_target(event_entity)
 		context.set_source_keywords(listener.keywords)
 		context.set_base_column(listener.column)
+		context.phase_event_name = _phase_event_name
+		context.phase_event_side = _phase_event_side
 		context.set_damage_targets(damage_targets_for_event)
 		if not chosen_targets.is_empty():
 			context.set_chosen_targets(chosen_targets)
@@ -3120,10 +3239,45 @@ func _fire_event(event_name: String, event_entity: Variant, chosen_targets: Arra
 	if event_name != "die" and event_entity != null:
 		_trigger_scoped_zone_effects(event_name, event_entity)
 	# 英雄没有所在列，环境牌不监听 hero_damaged（否则会按列重复触发 5 次）。
-	if event_name != "turn_start" and event_name != "turn_end" and event_name != "hero_damaged":
+	# 阶段事件由 _fire_phase_boundary 统一给环境派发一次，避免逐实体重复触发。
+	if event_name != "turn_start" and event_name != "turn_end" and event_name != "hero_damaged" and not _is_phase_event(event_name):
 		_fire_environment_event(event_name, event_entity)
 	_refresh_all_counter_bonuses()
 	_flush_damage_dealt()
+
+
+## 阶段结束事件名映射（特殊回合也走同一套）。
+func _phase_end_event_name(phase_name: String) -> String:
+	match phase_name:
+		PHASE_HAND:
+			return "hand_phase_end"
+		PHASE_SPELL:
+			return "spell_phase_end"
+		PHASE_COMBAT:
+			return "combat_phase_end"
+		PHASE_TURN_END:
+			return "turn_end_phase_end"
+		PHASE_SPECIAL:
+			return "special_phase_end"
+	return ""
+
+
+func _is_phase_event(event_name: String) -> bool:
+	return event_name.ends_with("_phase_start") or event_name.ends_with("_phase_end")
+
+
+## 阶段开始/结束事件：整场只派发一次（事件目标为 null），环境每列各响应一次。
+## 期间 phase / phase_side 事实可被 when 过滤条件读取；实体用 `side` 判断敌我会不准确，
+## 阶段事件请用 phase_side（相对该能力拥有者的 ally / enemy）。
+func _fire_phase_boundary(event_name: String, phase_name: String, side: String) -> void:
+	if event_name.is_empty() or _battle_over():
+		return
+	_phase_event_name = phase_name
+	_phase_event_side = side
+	_fire_event(event_name, null)
+	_fire_environment_event(event_name, null)
+	_phase_event_name = ""
+	_phase_event_side = ""
 
 
 func _fire_environment_event(event_name: String, event_entity: Variant, only_column: int = -1) -> void:
@@ -3143,6 +3297,8 @@ func _fire_environment_event(event_name: String, event_entity: Variant, only_col
 		var owner: String = str(environment_owners.get(column, ""))
 		var context := EnvironmentEffectContext.new(self, owner, column)
 		context.set_source_name(card.display_name())
+		context.phase_event_name = _phase_event_name
+		context.phase_event_side = _phase_event_side
 		if event_entity != null:
 			context.set_event_target(event_entity)
 		context.set_damage_source(_current_damage_source)

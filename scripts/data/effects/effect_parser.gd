@@ -51,6 +51,16 @@ const EVENTS: Array[String] = [
 	"after_attack",
 	"damage_dealt",
 	"environment_played",
+	"hand_phase_start",
+	"hand_phase_end",
+	"spell_phase_start",
+	"spell_phase_end",
+	"combat_phase_start",
+	"combat_phase_end",
+	"turn_end_phase_start",
+	"turn_end_phase_end",
+	"special_phase_start",
+	"special_phase_end",
 ]
 const SELECTORS: Array[String] = [
 	"self",
@@ -140,6 +150,10 @@ const PRIMITIVES: Dictionary = {
 	"shuffle_buried_positions": {"min": 1, "max": 1},
 	"in_hand": {"min": 0, "max": 0},
 	"in_deck": {"min": 0, "max": 0},
+	"set_attack": {"min": 2, "max": 2},
+	"move_entity_by": {"min": 2, "max": 2},
+	"transform_into": {"min": 2, "max": 2},
+	"reduce_hand_costs": {"min": 3, "max": 3},
 }
 
 ## 查询函数（可以出现在表达式里）
@@ -173,6 +187,8 @@ const QUERIES: Dictionary = {
 	"random_targets": {"min": 2, "max": 2},
 	"count_buff_in_columns": {"min": 4, "max": 4},
 	"buried_in_columns": {"min": 3, "max": 3},
+	"column_abs": {"min": 1, "max": 1},
+	"front_enemy": {"min": 0, "max": 0},
 }
 
 var tokens: Array[Dictionary] = []

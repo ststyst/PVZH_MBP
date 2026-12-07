@@ -159,6 +159,7 @@ double_death_effects()
 ```
 
 - `evolve(filter)`：实体牌可放置到已有友方实体位置；**只有原实体满足筛选时**才触发新实体的 `when evolved`。
+- `when evolved` 与 `when enter` 一样可以写 `choose(...)` 选目标：进化放置会先放下新实体、把 `enter` 与 `evolved` 一起挂起，等玩家选完目标再依次结算。
 - `base()`：允许其他**非底座**实体打出到该位置；底座被移除、触发底座自己的 `when mounted`（`self`=底座、`mounted`/`event`=新实体）。**新实体不继承底座的攻击/生命/防御**（2026-11-29 起）。
 - 进化放置到底座上时顺序：先结算底座 `mounted` → 再判断进化条件 → 触发 `evolved`；底座能力导致新实体离场/死亡时不再触发进化。
 - `double_death_effects()`：自身存活时，同阵营实体死亡触发**两次** `die`。
@@ -172,6 +173,7 @@ double_death_effects()
   - `turn_start` / `turn_end`：每列触发一次（`_fire_environment_turn_event`）；
   - 英雄句柄/无目标事件：没有列的概念，**每个环境各响应一次**；`hero_damaged` 环境不监听（避免按列重复 5 次）。
 - 环境的阵营基准 = 放置方（`environment_owners`）；初始环境没有打出者，`caster_side` 为空、视为中立，不能执行判断 ally/enemy 的效果。
+- **阶段事件**（`hand_phase_start` / `spell_phase_start` / `combat_phase_start` / `turn_end_phase_*` / `special_phase_*`）：每个阶段边界整场派发一次，环境**每列各响应一次**（用 `phase` / `phase_side` 判断阶段与阵营）。
 - 环境持续效果用 `environment_grant_keyword` / `environment_grant_keyword_persistent` / `environment_grant_stats`（见 4.4）；它们与 `when` 事件可以同时使用。
 - 环境里没有实体 `self` 句柄；也没有目标选择界面，`chosen` 恒为空，所以 `choose(...)` 在环境里拿不到目标（可以写，但不会产生选择结果）。
 - 初始环境（高地/水池）受 `protected_environments = ["highground", "water"]` 保护，不能被覆盖；`environment_keyword_filters = {"water": "amphibious"}` 限制水池列只能放两栖。
@@ -212,6 +214,11 @@ double_death_effects()
 | `hand_played` | 打出任意手牌（含实体/锦囊/环境）后 | 无（null） | 区域事件 |
 | `environment_played` | 环境牌成功打出/放置并改变某列环境 | 打出/放置方英雄句柄 | `clear_environment` 不触发 |
 | `ally_attack_gained` | 友方实体攻击力提升 | 该友方实体 | |
+| `hand_phase_start` / `hand_phase_end` | 出牌阶段开始/结束（双方各一次，z 先 p 后） | 无（null） | 用 `phase_side` 判断是哪一方的阶段 |
+| `spell_phase_start` / `spell_phase_end` | 锦囊与环境阶段开始/结束（z 方） | 无（null） | 同上 |
+| `combat_phase_start` / `combat_phase_end` | 战斗阶段开始/结束 | 无（null） | `phase_side` 为空 |
+| `turn_end_phase_start` / `turn_end_phase_end` | 回合结束阶段开始/结束 | 无（null） | `phase_side` 为空 |
+| `special_phase_start` / `special_phase_end` | 特殊回合阶段开始/结束 | 无（null） | `phase_side` 为空 |
 
 ### 3.2 事件过滤
 
@@ -305,6 +312,7 @@ when hero_damaged(side == 'ally'):
 | `add_random_cards_to_hand(target, count, filter[, …同上])` | 同上 | 塞进目标手牌随机位置 |
 | `put_card_on_deck_top(target, filter[, keyword[, attack[, health[, shield[, keyword_value]]]]])` | 见左 | 创造一张符合筛选的牌放到目标牌库顶 |
 | `put_hand_card_on_deck_top(target, filter)` | 英雄、筛选 | 把目标手牌中符合筛选的一张移到牌库顶 |
+| `reduce_hand_costs(side, filter, delta)` | 阵营、筛选（空字符串 = 全部）、增减值 | 修改某阵营手牌费用（`delta` 为负 = 减费），影响所有符合筛选的手牌实例 |
 | `gain_energy(amount)` | 数值 | 获得费用 |
 
 ### 4.6 位置 / 变形 / 其他
@@ -313,6 +321,9 @@ when hero_damaged(side == 'ally'):
 |---|---|---|
 | `move_entity(target)` | 实体 | 出牌时由玩家选择移动位置（限该实体所属半场、排除当前位置） |
 | `move_entity(target, column, slot)` | 实体、列(0~4)、位置(0 普通 / 1 组队) | 直接移动；成功触发 `position_changed` |
+| `move_entity_by(target, column_delta)` | 实体、相对列偏移 | 沿列方向相对移动（负数向左），保持原格位；不合法时静默失败 |
+| `set_attack(target, value)` | 实体、数值 | 直接把攻击力设为 value（不低于 0），用于“基础攻击力变为 X” |
+| `transform_into(target, source)` | 目标实体、来源实体 | 把 target 变形为 source 这张牌（原位置召唤同名牌；target 与 source 相同则不做） |
 | `transform(target, filter)` | 实体、卡牌筛选 | 移除目标并在原位置召唤符合筛选的随机实体（触发 `transformed`） |
 | `transform_hand(side, old_filter, new_filter)` | 阵营、旧筛选、新筛选 | 把符合旧筛选的手牌替换为新筛选的随机牌（触发 `hand_transformed`） |
 | `shuffle_buried_positions(target)` | 英雄 | 随机打乱该阵营墓碑的列位置 |
@@ -454,7 +465,7 @@ deal_damage(entities_matching(enemy_entities, "keyword == 'frost' and cost <= 3"
 
 ## 7. 读取实体与场地信息（事实与查询）
 
-### 7.1 查询函数（可出现在表达式里，29 个）
+### 7.1 查询函数（可出现在表达式里，31 个）
 
 | 查询 | 参数 | 说明 |
 |---|---|---|
@@ -478,6 +489,8 @@ deal_damage(entities_matching(enemy_entities, "keyword == 'frost' and cost <= 3"
 | `marker_count(name[, target])` | 标志物名、可选英雄 | 英雄标志物数量 |
 | `energy_gained()` | — | 本次结算中获得的费用量 |
 | `hero_health([target])` | 可选英雄 | 英雄当前生命 |
+| `column_abs(target)` | 目标实体 | 该实体所在绝对列（1~5） |
+| `front_enemy()` | — | 基准列上“靠前”的敌方实体句柄；没有则返回 null（可用 `is_entity` 判空） |
 | `min(a, b)` / `max(a, b)` | 数值 | 取小/取大 |
 
 **单参数 vs 双参数**：单参数读「当前作用域目标」（事件触发者 / `for_each` 当前目标）；显式传第二个参数则读指定实体。
@@ -509,6 +522,8 @@ deal_damage(entities_matching(enemy_entities, "keyword == 'frost' and cost <= 3"
 |---|---|
 | `damage_amount` | 本次伤害量（`damaged` / `hero_damaged`） |
 | `damage_source_is_entity` | 伤害来源是否为实体 |
+| `phase` | 阶段事件（`*_phase_start` / `*_phase_end`）里的阶段 id：hand / spell / combat / turn_end / special |
+| `phase_side` | 阶段所属阵营相对本能力拥有者：`'ally'` / `'enemy'`；无阵营阶段（战斗/回合结束）为空字符串 |
 
 ### 7.3 `highest` / `lowest` 规则
 
@@ -845,6 +860,10 @@ when turn_start:
 12. 环境授予的效果会随环境被覆盖/清除而撤销（`_persistent` 版本不会）；实体离开列也会撤销。
 13. `repeat` 上限 100；连锁上限 `effect_resolution_limit = 100`，小心互相触发的死循环。
 14. 效果里读到的都是**当前值**（已含 Buff、光环、环境修正），不是数据库原始值。
+15. **费用可以为 0**（编译器只拒绝负数）；实体生命值必须 ≥ 1，攻击力/防御力可以 ≥ 0。
+16. **阶段事件整场只派发一次**：`when hand_phase_start:` 这类事件没有事件目标（`event` 为 null），不要用 `side` 判断敌我，请用 `phase_side`；环境会每列各响应一次。
+17. `when evolved` 里的 `choose(...)` 与 `when enter` 一样走「先放下、再选目标」的流程；进化放置会把 `enter` 和 `evolved` 一起延后结算。
+18. `set_attack` 直接改当前攻击力（不是额外的 Buff 层）；要叠加请用 `buff_stats` / `give_keyword`。
 
 ---
 

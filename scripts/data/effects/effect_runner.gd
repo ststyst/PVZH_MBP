@@ -76,6 +76,9 @@ func _event_facts(event_handle) -> Dictionary:
 		facts["zone"] = context.get_zone()
 		facts["damage_amount"] = context.get_damage_amount()
 		facts["damage_source_is_entity"] = context.is_entity_handle(context.get_damage_source())
+		if not context.phase_event_name.is_empty():
+			facts["phase"] = context.phase_event_name
+			facts["phase_side"] = context.phase_side_fact()
 	return facts
 
 
@@ -402,6 +405,30 @@ func _exec_primitive(statement: Dictionary) -> void:
 			var max_health_delta: int = _as_int(_eval(arguments[1], {}))
 			for target: Variant in max_health_targets:
 				context.gain_max_health(target, max_health_delta)
+		"set_attack":
+			var attack_targets: Array = _resolve_argument_target(arguments[0])
+			var attack_value: int = _as_int(_eval(arguments[1], {}))
+			for target: Variant in attack_targets:
+				context.set_attack(target, attack_value)
+		"move_entity_by":
+			var relative_targets: Array = _resolve_argument_target(arguments[0])
+			var relative_delta: int = _as_int(_eval(arguments[1], {}))
+			for target: Variant in relative_targets:
+				context.move_entity_relative(target, relative_delta)
+		"transform_into":
+			var into_targets: Array = _resolve_argument_target(arguments[0])
+			var into_sources: Array = _resolve_argument_target(arguments[1])
+			if into_sources.size() != 1:
+				_error("transform_into 需要单个来源实体", line)
+			else:
+				for target: Variant in into_targets:
+					context.transform_into(target, into_sources[0])
+		"reduce_hand_costs":
+			context.reduce_hand_costs(
+				_as_string(_eval(arguments[0], {})),
+				_as_string(_eval(arguments[1], {})),
+				_as_int(_eval(arguments[2], {})),
+			)
 		"deal_damage_each":
 			var spread_targets: Array = _resolve_argument_target(arguments[0])
 			var spread_amounts: Array = []
@@ -671,6 +698,15 @@ func _eval_call(expression: Dictionary, facts: Dictionary) -> Variant:
 				_as_int(_eval(arguments[1], facts)),
 				_as_int(_eval(arguments[2], facts)),
 			)
+		"column_abs":
+			var column_handles: Array = _resolve_argument_target(arguments[0], facts)
+			if column_handles.size() != 1:
+				_error("查询函数 column_abs 需要单个目标", _line_of(expression))
+				return 0
+			var described: Dictionary = context.describe_entity(column_handles[0]) if context != null else {}
+			return int(described.get("column_abs", 0))
+		"front_enemy":
+			return context.front_enemy() if context != null else null
 		_:
 			_error("原语只能作为语句调用：%s" % function_name, _line_of(expression))
 			return null
