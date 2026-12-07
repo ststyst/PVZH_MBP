@@ -118,6 +118,31 @@ func test_entity_chosen_requires_choose() -> void:
 	assert_true(good.validate_for_kind("entity").is_empty(), "实体 choose+chosen 应合法")
 
 
+func test_environment_allows_when_events() -> void:
+	# 环境牌 = 「不占放置位置的实体」：允许 when 事件块，仍禁止实体专属声明。
+	var env: CardEffectScript = CardEffectScript.parse(
+		"when turn_end:\n    heal(entities_in_column(0, 0, 'ally'), 1)"
+	)
+	assert_false(env.has_errors(), "环境牌事件块应可解析：%s" % [env.errors])
+	assert_true(
+		env.validate_for_kind("environment").is_empty(),
+		"环境牌应允许写 when，实际：%s" % [str(env.validate_for_kind("environment"))]
+	)
+	var with_event: CardEffectScript = CardEffectScript.parse(
+		"environment_grant_stats(1, 1, 0, 'ally')\nwhen enter(side == 'enemy'):\n    deal_damage(event, 2)"
+	)
+	assert_true(with_event.validate_for_kind("environment").is_empty(), "环境可同时有放置效果和事件")
+	var with_base: CardEffectScript = CardEffectScript.parse("base()\nwhen turn_end:\n    add_marker('x', 1)")
+	assert_false(with_base.validate_for_kind("environment").is_empty(), "环境仍不能声明底座")
+	var spell: CardEffectScript = CardEffectScript.parse("when turn_end:\n    add_marker('x', 1)")
+	assert_false(spell.validate_for_kind("spell").is_empty(), "锦囊仍不能写 when")
+	var env_chosen: CardEffectScript = CardEffectScript.parse("when enter:\n    add_marker(chosen, 1)")
+	assert_false(
+		env_chosen.validate_for_kind("environment").is_empty(),
+		"环境事件用了 chosen 却没写 choose 应报错"
+	)
+
+
 func test_evolve_and_base_are_entity_only() -> void:
 	var evolve: CardEffectScript = CardEffectScript.parse("evolve(\"name == 'gnoll'\")\nwhen evolved: add_marker(\"x\", 1)")
 	assert_true(evolve.validate_for_kind("entity").is_empty())

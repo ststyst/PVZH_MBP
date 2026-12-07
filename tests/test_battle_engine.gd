@@ -3810,3 +3810,59 @@ func test_entity_enter_targets_deferred_until_resolved() -> void:
 	engine2.active_side = "p"
 	assert_true(bool(engine2.play_card("p", 0, {"column": 0, "slot": 0}).get("ok", false)))
 	assert_eq(ally2.attack, 2, "未指定目标时入场选择为空，不应加成")
+
+
+func test_environment_when_events_trigger_in_its_column() -> void:
+	var engine: BattleEngine = _started_engine()
+	var env_card: CardData = _make_test_card(
+		"pvzh:test_env_enter_listener",
+		"when enter(side == 'enemy'):\n    deal_damage(event, 1)"
+	)
+	env_card.kind = "environment"
+	env_card.english_name = "test_env_enter_listener"
+	assert_true(engine._place_environment("p", 1, env_card), "环境应能放置")
+	var near_card: CardData = _make_test_card("pvzh:test_env_near", "")
+	near_card.health = 5
+	var near: BattleEntity = engine.summon_card("z", near_card, 1, 0)
+	engine._fire_event("enter", near)
+	assert_eq(near.health, 4, "同列敌方入场应触发环境的 when enter")
+	var far_card: CardData = _make_test_card("pvzh:test_env_far", "")
+	far_card.health = 5
+	var far: BattleEntity = engine.summon_card("z", far_card, 3, 0)
+	engine._fire_event("enter", far)
+	assert_eq(far.health, 5, "其他列不应触发该环境事件")
+
+
+func test_environment_turn_events_run_once_per_column() -> void:
+	var engine: BattleEngine = _started_engine()
+	var env_card: CardData = _make_test_card(
+		"pvzh:test_env_turn_tick",
+		"when turn_start:\n    add_marker('env_tick', 1)"
+	)
+	env_card.kind = "environment"
+	env_card.english_name = "test_env_turn_tick"
+	assert_true(engine._place_environment("p", 2, env_card))
+	engine._resolve_turn_start()
+	assert_eq(engine.players["p"].marker_count("env_tick"), 1, "环境 turn_start 每列触发一次")
+	engine._resolve_turn_start()
+	assert_eq(engine.players["p"].marker_count("env_tick"), 2, "每次回合开始各触发一次")
+	assert_true(engine.clear_environment_at(2))
+	engine._resolve_turn_start()
+	assert_eq(engine.players["p"].marker_count("env_tick"), 2, "环境被清除后不再触发")
+
+
+func test_environment_reacts_to_environment_played() -> void:
+	var engine: BattleEngine = _started_engine()
+	var watcher: CardData = _make_test_card(
+		"pvzh:test_env_played_watcher",
+		"when environment_played(side == 'ally'):\n    add_marker('env_played', 1)"
+	)
+	watcher.kind = "environment"
+	watcher.english_name = "test_env_played_watcher"
+	assert_true(engine._place_environment("p", 2, watcher))
+	assert_eq(engine.players["p"].marker_count("env_played"), 1, "环境应能监听 environment_played")
+	var other: CardData = _make_test_card("pvzh:test_env_played_other", "")
+	other.kind = "environment"
+	other.english_name = "test_env_played_other"
+	assert_true(engine._place_environment("p", 3, other))
+	assert_eq(engine.players["p"].marker_count("env_played"), 2, "另一列放置环境也应被监听")

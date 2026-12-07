@@ -115,8 +115,10 @@ repeat(3):
 |---|---|---|---|
 | **实体**（kind=`entity`） | 必须写在 `when` 事件块里 | 实体在场上触发对应事件时 | `evolve(...)` / `base()` / `aura_buff` / `aura_hand_cost` / `aura_spell_cost` / `double_death_effects()` / `in_hand()` / `in_deck()`；其他顶层语句会被判非法 |
 | **锦囊**（kind=`spell`） | 顶层语句 | 打出时执行一次 | 只能是顶层语句；**禁止 `when` 事件块**；禁止 `evolve/base/aura/双亡语/in_hand/in_deck` |
-| **环境**（kind=`environment`） | 顶层语句 | **成功放置到某一列时执行一次** | 同锦囊：只能是顶层语句；**禁止 `when` 事件块** |
+| **环境**（kind=`environment`） | 顶层语句（放置时一次）+ `when` 事件块（该列事件） | 放置到某列时执行顶层；之后按列响应事件 | **允许 `when`**；禁止 `evolve/base/aura/双亡语/in_hand/in_deck`（这些是实体牌专属声明） |
 
+> 环境牌可以理解为「**不占放置位置的实体**」：能写的原语、查询、筛选、事件与实体基本相同，区别只是它落在列上而不是格子上，且没有 `self` 实体句柄。
+>
 > 实体的「入场」指 `when enter:`；墓碑实体被埋时不触发 `enter`，埋入时触发 `when tombstone_enter:`，揭示后触发 `tombstone_reveal` 再触发 `enter`。
 
 ### 2.2 区域被动：`in_hand()` / `in_deck()`
@@ -165,9 +167,13 @@ double_death_effects()
 ### 2.5 环境的执行细节
 
 - 放置成功 → `_run_script()` 执行环境牌顶层语句（`base_column` = 该列、阵营 = 放置方）→ 触发 `environment_played`（事件目标是打出方英雄）→ UI 收到 `environment_changed`。
-- 环境持续效果只能靠 `environment_grant_keyword` / `environment_grant_keyword_persistent` / `environment_grant_stats`（见 4.4）。
-- **当前限制**：校验器禁止环境牌写 `when` 事件块（报错「环境牌不能使用 when 事件块；环境牌能力在打出时直接执行。」）。引擎内部其实有按列触发环境事件的通道（`_fire_environment_event`，`turn_start`/`turn_end` 每列各一次），但校验层未开放，**不要写**。
-- 环境里没有实体 `self`，也没有目标选择（`chosen` 恒为空），因此 `choose(...)` 在环境里没有意义。
+- **`when` 事件**（2026-12-07 起开放）：引擎 `_fire_environment_event()` 按列读取该列的环境卡，`has_event(event_name)` 成立就构造 `EnvironmentEffectContext` 执行：
+  - 实体事件（`enter` / `die` / `damaged` / `attack` / …）：只在**事件实体与环境同列**时触发；
+  - `turn_start` / `turn_end`：每列触发一次（`_fire_environment_turn_event`）；
+  - 英雄句柄/无目标事件：没有列的概念，**每个环境各响应一次**；`hero_damaged` 环境不监听（避免按列重复 5 次）。
+- 环境的阵营基准 = 放置方（`environment_owners`）；初始环境没有打出者，`caster_side` 为空、视为中立，不能执行判断 ally/enemy 的效果。
+- 环境持续效果用 `environment_grant_keyword` / `environment_grant_keyword_persistent` / `environment_grant_stats`（见 4.4）；它们与 `when` 事件可以同时使用。
+- 环境里没有实体 `self` 句柄；也没有目标选择界面，`chosen` 恒为空，所以 `choose(...)` 在环境里拿不到目标（可以写，但不会产生选择结果）。
 - 初始环境（高地/水池）受 `protected_environments = ["highground", "water"]` 保护，不能被覆盖；`environment_keyword_filters = {"water": "amphibious"}` 限制水池列只能放两栖。
 
 ---
@@ -193,7 +199,7 @@ double_death_effects()
 | `health_changed` | 实体生命变化 | 该实体 | |
 | `attack_changed` | 实体攻击力变化 | 该实体 | |
 | `hero_damaged` | 英雄实际受到伤害（已扣护盾/免疫后） | 英雄句柄（`hero:p` / `hero:z`） | 可读 `damage_source` / `damage_amount` |
-| `turn_start` | 回合开始结算：按列（第 1 列→第 5 列）、每列 Z 先 P 后，对每个存活实体各触发一次 | 该实体 | 默认只响应自己；环境（内部通道）每列一次 |
+| `turn_start` | 回合开始结算：按列（第 1 列→第 5 列）、每列 Z 先 P 后，对每个存活实体各触发一次 | 该实体 | 默认只响应自己；环境按列各触发一次 |
 | `turn_end` | 回合结束结算：顺序同 `turn_start`（按列、Z 先 P 后，逐实体） | 该实体 | 之后才结算混乱进化、环境 `turn_end`、隐形 -1、临时 Buff 移除 |
 | `position_changed` | 实体移动位置后 | 该实体 | |
 | `buff_applied` | 实体获得 Buff | 该实体 | |
@@ -718,6 +724,18 @@ environment_grant_keyword('deadly', 1, 'all')
 
 # 放置时顺手给本列友方回血
 heal(entities_in_column(0, 0, 'ally'), 2)
+
+# when 事件：敌方实体进入本列时受 2 点伤害（环境 = 不占位置的实体）
+when enter(side == 'enemy'):
+    deal_damage(event, 2)
+
+# when 事件：每个回合结束治疗本列友方 1 点（每列触发一次）
+when turn_end:
+    heal(entities_in_column(0, 0, 'ally'), 1)
+
+# 监听环境牌被打出（事件目标是打出方英雄）
+when environment_played(side == 'enemy'):
+    add_marker('敌方环境', 1)
 ```
 
 ### 11.10 手牌 / 牌库被动
@@ -806,16 +824,17 @@ when turn_start:
 ### 12.4 环境
 
 - 环境牌拖到某一列打出；受保护环境（高地/水池）的列不能覆盖。
-- 环境效果只在放置时执行一次，持续效果靠 `environment_grant_*`。
+- 顶层语句在放置时执行一次；之后靠 `when` 事件（按列触发）与 `environment_grant_*` 持续生效。
+- 环境被视为「不占放置位置的实体」，能写的原语 / 查询 / 筛选 / 事件与实体基本相同。
 
 ---
 
 ## 13. 书写规则与常见坑
 
 1. **实体能力必须写在 `when` 块里**；实体牌顶层只允许 2.4/2.2/2.3 那些声明。写在顶层的普通语句会被判非法。
-2. **锦囊/环境禁止 `when`**（校验错误）；锦囊能力在打出时直接执行，环境在放置时执行一次。
+2. **锦囊禁止 `when`**（校验错误，能力在打出时直接执行）；**环境允许 `when`**（按列触发），同时放置时执行一次顶层语句。
 3. `chosen` 只能来自 `choose(...)`；实体事件里用了 `chosen` 却没写 `choose` 会校验报错。
-4. `choose(count, …)` 是**最多**选择，不要求选满；没有候选时按空目标结算（实体入场自动跳过）。
+4. `choose(count, …)` 是**最多**选择，不要求选满；实体入场能力候选为空时自动跳过；锦囊目标无效时**不扣费、牌留在手里**。
 5. 单目标原语不要传数组（多目标请用 `deal_damage` / `heal` / `buff_stats` / `give_keyword` / `apply_buff`）。
 6. `column` 是**相对**基准列的偏移，`column_abs` 才是绝对 1~5；法术/环境里 `summon(card, column)` 用绝对列，实体异能里用相对偏移。
 7. `defense` 与 `shield` 完全等价；`slot` 用 0/1 表示普通位/组队位。
@@ -844,7 +863,7 @@ when turn_start:
 | 打出锦囊/放置环境 | `play_card` → `_run_script(card, side, chosen, position)` → `run_on_play` |
 | 实体事件 | `_fire_event` → `run_event(context, event_name, event_entity)` |
 | 底座 `mounted` | `BaseEffectContext` → `run_event(..., "mounted", new_entity)` |
-| 环境（内部） | `_fire_environment_event`（当前校验层未开放写 `when`） |
+| 环境事件 | `_fire_event` → `_fire_environment_event` → `run_event`（`turn_start`/`turn_end` 走 `_fire_environment_turn_event` 每列一次） |
 
 ### 14.3 回归测试
 
@@ -855,7 +874,7 @@ when turn_start:
 
 ### 14.4 已知限制
 
-- **环境不能写 `when`**：校验器拒绝；引擎内部虽按列触发环境事件，但未开放。
+- **环境没有目标选择界面**：`chosen` 恒为空，`choose(...)` 在环境里拿不到目标（其余事件/原语照常可用）。
 - `in_hand()` 的 `ally_die(zone == 'hand')` 组合实测存在不触发的情况，使用前先写小样本验证。
 - 环境牌没有目标选择，`chosen` 恒为空。
 - 实体延迟入场期间（已放下、未选完目标）该实体的 `enter` 尚未结算；此时它已可被选中/被效果命中。

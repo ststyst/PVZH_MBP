@@ -5,6 +5,9 @@ extends RefCounted
 ##
 ## 语义：
 ## - 锦囊（spell）：顶层语句在打出时执行一次；不允许 when 事件块。
+## - 环境（environment）：视为「不占放置位置的实体」——顶层语句在放置到某列时执行一次，
+##   并且**允许 when 事件块**；事件按环境所在列触发（实体事件看同列，turn_start/turn_end 每列一次），
+##   由战斗层 _fire_environment_event() 调用 run_event()。禁止 evolve/base/aura/双亡语/区域作用域。
 ## - 实体（entity）：能力属于召唤出来的实体，必须写在 when 事件块中（如 when enter: ...），
 ##   顶层语句会被判定为非法；由战斗层在该实体触发对应事件时调用 run_event()。
 
@@ -238,8 +241,13 @@ func validate_for_kind(kind: String) -> Array[String]:
 			problems.append("evolve / base / aura / 双亡语 / 区域作用域只能用于实体牌，不能用于锦囊或环境牌。")
 		if kind == "spell" and not events.is_empty():
 			problems.append("锦囊牌不能使用 when 事件块；锦囊能力在打出时直接执行。")
-		if kind == "environment" and not events.is_empty():
-			problems.append("环境牌不能使用 when 事件块；环境牌能力在打出时直接执行。")
+		# 环境牌被视为「不占放置位置的实体」：允许 when 事件块，
+		# 事件按环境所在列触发（引擎 _fire_environment_event 负责）。
+		if kind == "environment":
+			for trigger: Dictionary in events:
+				var body: Array = trigger.get("body", [])
+				if _has_chosen_reference(body) and _find_choose(body).is_empty():
+					problems.append("环境牌事件“%s”使用了 chosen，但没有声明 choose(...) 目标选择。" % str(trigger.get("event", "")))
 	return problems
 
 
