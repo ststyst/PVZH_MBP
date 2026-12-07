@@ -179,15 +179,34 @@ view.set_border_path("res://assets/battle/entities/borders/rare.png")
 | 卡牌背景/边框 | 512 × 640 |
 | 实体背景/边框 | 272 × 168（2×） |
 
-## 默认卡面
+## 卡面缺失时的显示（2026-12-07 起）
 
-`art_path` 为空时自动使用：
+**不再有默认卡面**：`CardArt.get_texture(art_path)` 在下面任意情况下都返回 `null`：
 
-```text
-res://assets/cards/art/XXXdefault.png
-```
+- `art_path` 为空
+- 文件不存在（`ResourceLoader.exists` 为假）
+- 加载出来的不是 `Texture2D`
+- 纹理宽或高 <= 0
 
-不再回退纯色文字。缺失具体文件仍显示默认卡面（如果默认图存在）。
+这时卡牌与实体**在卡面位置居中显示中文名称**（白色字 + 黑色描边，字体见下），不再出现
+`assets/cards/art/XXXdefault.png` 这张占位图：
+
+| 位置 | 显示节点 | 默认字号 |
+|---|---|---|
+| 卡牌（手牌 / 牌组 / 起手） | `CardTile.tscn` → `ArtClip/ArtNameLabel` | 22 |
+| 场上实体 | `BattleEntityView.tscn` → `ArtRoot/ArtNameLabel` | 20 |
+
+中文名取 `CardData.chinese_name`，为空时退回 `display_name()`。两个 Label 都能在编辑器里直接改字号/颜色/描边。
+
+## 牌组界面的卡面内容
+
+牌组界面（`deck_editor.gd` 的可选卡池与牌组卡池）用 `CardTile` 的 `compact` 模式显示，**只保留素材与数值**：
+
+- **有卡面**：稀有度背景 + 边框 + 卡面 + 费用/攻击/生命
+- **没有卡面**：稀有度背景 + 边框 + 居中中文名 + 费用/攻击/生命
+
+也就是说牌组界面不显示卡名行、职业/稀有度行、描述行，以及「已拥有/编入」这类状态文字
+（这些信息仍可通过点击卡牌弹出的菜单查看）。手牌也是同一种 compact 显示。
 
 ## 实体插画放大
 

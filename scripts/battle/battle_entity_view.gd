@@ -48,6 +48,8 @@ const MOTION_EASINGS: Dictionary = {
 @onready var background_sprite: Sprite2D = %BackgroundSprite
 @onready var border_sprite: Sprite2D = %BorderSprite
 @onready var art_sprite: Sprite2D = %ArtSprite
+## 卡面缺失时在实体中央显示的中文名（大字）。
+@onready var art_name_label: Label = %ArtNameLabel
 @onready var attack_icon_sprite: Sprite2D = %AttackIconSprite
 @onready var health_icon_sprite: Sprite2D = %HealthIconSprite
 @onready var name_label: Label = %NameLabel
@@ -340,9 +342,12 @@ func _apply_art(card: CardData) -> void:
 	var texture: Texture2D = CardArt.get_texture(card.art_path)
 	art_sprite.visible = texture != null
 	art_sprite.texture = texture
+	# 没有可用卡面（路径为空/文件丢失/加载失败）：不再显示默认卡面，
+	# 改在实体中央用大字显示中文名称。
+	if art_name_label != null:
+		art_name_label.visible = texture == null
+		art_name_label.text = _art_fallback_name(card) if texture == null else ""
 	if texture == null:
-		return
-	if texture == null or texture.get_width() <= 0:
 		return
 	var view: Vector2 = _view_size()
 	art_sprite.position = Vector2(view.x * 0.5, view.y * 0.5)
@@ -351,3 +356,11 @@ func _apply_art(card: CardData) -> void:
 		width_scale * ART_SCALE_MULTIPLIER,
 		width_scale * ART_SCALE_MULTIPLIER,
 	)
+
+
+## 卡面缺失时用的文字：中文名，缺失时退回显示名。
+func _art_fallback_name(card: CardData) -> String:
+	if card == null:
+		return ""
+	var chinese: String = card.chinese_name.strip_edges()
+	return chinese if not chinese.is_empty() else card.display_name()

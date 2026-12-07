@@ -120,8 +120,8 @@ func _rebuild_available_grid() -> void:
 		var tile: CardTile = CARD_TILE_SCENE.instantiate()
 		available_grid.add_child(tile)
 		var owned: int = int(entry.get("owned", 0))
-		var in_deck: int = int(entry.get("in_deck", 0))
-		tile.setup(card, owned, "拥有 %d · 编入 %d" % [owned, in_deck])
+		# 牌组界面只显示：背景 / 边框 / 卡面（缺失时居中中文名） / 攻血费用。
+		tile.setup(card, owned, "", false, true)
 		tile.pressed.connect(_open_available_menu.bind(entry, tile))
 
 
@@ -139,8 +139,8 @@ func _rebuild_deck_grid() -> void:
 	for card: CardData in cards:
 		var tile: CardTile = CARD_TILE_SCENE.instantiate()
 		deck_grid.add_child(tile)
-		var copies: int = int(counts.get(card.card_id, 0))
-		tile.setup(card, 0, "编入 %d 张" % copies)
+		# 同上：牌组界面只显示素材与数值（是否在牌组里由该格子本身表示）。
+		tile.setup(card, 0, "", false, true)
 		tile.pressed.connect(_open_deck_menu.bind(card.card_id, tile))
 
 

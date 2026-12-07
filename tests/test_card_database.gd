@@ -23,8 +23,9 @@ func teardown() -> void:
 
 func test_card_art_loader() -> void:
 	assert_true(CardArt.get_texture("res://icon.svg") != null, "存在的美术文件应能加载")
-	assert_true(CardArt.get_texture("") != null, "空路径应回退默认卡面")
-	assert_true(CardArt.get_texture("res://missing_art.png") != null, "缺失文件应回退默认卡面")
+	# 2026-12-07：卡面加载失败不再回退默认卡面，改为 UI 居中显示中文名。
+	assert_true(CardArt.get_texture("") == null, "空路径不应回退默认卡面")
+	assert_true(CardArt.get_texture("res://missing_art.png") == null, "缺失文件不应回退默认卡面")
 
 
 func test_csv_set_loaded() -> void:

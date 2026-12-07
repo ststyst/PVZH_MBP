@@ -1,12 +1,12 @@
 class_name CardArt
 extends RefCounted
 ## 卡牌美术加载：
-## - 卡面外观：按 CardData.art_path 载入 Texture2D
+## - 卡面外观：按 CardData.art_path 载入 Texture2D（空路径/丢失/加载失败 → null，
+##   **不再回退默认卡面**；UI 会在卡面位置居中显示中文名）
 ## - 卡牌背景：按稀有度载入 assets/cards/backgrounds/<rarity>.png（9 宫格拉伸）
-## 空路径/加载失败返回 null（回退纯色外观）。
+## - 边框：assets/cards/borders/<rarity>.png / 实体 assets/battle/entities/borders/
 
 const CARD_BACKGROUND_DIR: String = "res://assets/cards/backgrounds/"
-const DEFAULT_CARD_ART: String = "res://assets/cards/art/XXXdefault.png"
 const CARD_BORDER_DIR: String = "res://assets/cards/borders/"
 const ENTITY_BACKGROUND_DIR: String = "res://assets/battle/entities/"
 const ENTITY_BORDER_DIR: String = "res://assets/battle/entities/borders/"
@@ -23,15 +23,15 @@ static var _border_cache: Dictionary = {}
 static var _entity_border_cache: Dictionary = {}
 
 
+## 卡面外观：按 art_path 载入。空路径、文件不存在、类型不对、尺寸非法都返回 null。
+## 2026-12-07 起**不再回退** assets/cards/art/XXXdefault.png；调用方负责显示中文名占位。
 static func get_texture(art_path: String) -> Texture2D:
 	var path: String = art_path.strip_edges()
 	if path.is_empty():
-		path = DEFAULT_CARD_ART
+		return null
 	if _cache.has(path):
 		return _cache[path] as Texture2D
 	var texture: Texture2D = _load_valid_texture(path)
-	if texture == null and path != DEFAULT_CARD_ART:
-		texture = _load_valid_texture(DEFAULT_CARD_ART)
 	_cache[path] = texture
 	return texture
 
