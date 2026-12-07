@@ -776,6 +776,16 @@ func _place_entity_with_deferred_enter(
 	)
 	# 入场目标不能是刚放下的实体自己（other_allies 语义）。
 	_pending_candidates.erase(_deferred_enter_entity)
+	if _pending_candidates.is_empty():
+		# 场上没有合法入场目标：这个入场能力直接跳过，不再进入选目标状态。
+		var placed_entity: BattleEntity = _deferred_enter_entity
+		_deferred_enter_entity = null
+		_pending_mode = ""
+		_pending_choose_max = 0
+		engine.resolve_pending_enter(placed_entity, [])
+		_set_status("已放下 %s：场上没有合法入场目标，入场能力自动跳过。" % card.display_name())
+		_refresh_all()
+		return
 	_set_status("已放下 %s：请选择最多 %d 个入场目标，然后点击“确认目标”。" % [
 		card.display_name(), _pending_choose_max,
 	])
