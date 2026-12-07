@@ -663,81 +663,19 @@ func _has_remaining_choose_candidates() -> bool:
 	return false
 
 
-func _on_hand_pressed(index: int) -> void:
+## 单击手牌：只弹出卡牌信息介绍（与长按实体同一个弹窗），不再打出。
+## 2026-12-07 起，出牌方式只剩「拖拽到手牌安全区之外松手」（见 _on_hand_drag_drop）。
+func _on_hand_card_info(index: int) -> void:
 	if _suppress_hand_click:
+		# 拖拽结束后的那次 click 直接吞掉，避免顺带弹出信息窗。
 		_suppress_hand_click = false
 		return
-	if _pending_mode != "":
-		_set_status("请先完成当前目标选择。", true)
-		return
-	if not _can_player_act():
-		_set_status("现在不是你的出牌阶段。", true)
+	if engine == null:
 		return
 	var card: CardData = engine.hand_card_display(player_side, index)
 	if card == null:
 		return
-	if engine.phase == BattleEngine.PHASE_HAND and engine.active_side == "z" and not card.is_entity():
-		_set_status("Z 方实体牌阶段只能打出实体牌。", true)
-		return
-	if engine.phase == BattleEngine.PHASE_SPELL and not (
-		card.is_spell() or card.is_environment() or (card.is_entity() and card.has_keyword("spell_phase_entity"))
-	):
-		_set_status("当前阶段不能打出这张牌。", true)
-		return
-	if engine.effective_hand_cost(player_side, index) > int(engine.players[player_side].energy):
-		_set_status("费用不足。", true)
-		return
-	if card.is_entity():
-		_pending_card_index = index
-		_pending_handles.clear()
-		_pending_candidates.clear()
-		var requirement: Dictionary = (
-			card.ability_script.target_requirement()
-			if card.ability_script != null else {}
-		)
-		var required_count: int = int(requirement.get("count", 0))
-		if required_count > 0:
-			var selector: String = str(requirement.get("selector", "other_allies"))
-			_pending_candidates = engine.choose_candidates(selector, player_side)
-			# 排除当前未入场实体不可能存在的自身引用。
-			if not _pending_candidates.is_empty():
-				_pending_mode = "choose"
-				_set_status("最多选择 %d 个其他友方实体，然后点击空位放置（直接点空位表示少选/不选）。" % required_count)
-				_refresh_all()
-				return
-		_pending_mode = "place"
-		_set_status("请选择放置位置。")
-		_refresh_all()
-	elif card.is_environment():
-		_pending_card_index = index
-		_pending_mode = "column"
-		_pending_candidates.clear()
-		_set_status("请选择一列，将其环境变为这张环境牌。")
-		_refresh_all()
-	elif card.ability_script != null and card.ability_script.column_requirement():
-		_pending_card_index = index
-		_pending_mode = "column_spell"
-		_pending_handles.clear()
-		_pending_candidates.clear()
-		_set_status("请选择一列打出这张锦囊。")
-		_refresh_all()
-	elif _card_multi_target_requirement(card).get("count", 0) > 0:
-		_pending_card_index = index
-		_pending_mode = "choose_spell"
-		_pending_handles.clear()
-		var requirement: Dictionary = _card_multi_target_requirement(card)
-		var selector: String = str(requirement.get("selector", ""))
-		_pending_candidates = engine.choose_candidates(selector, player_side, card.is_spell())
-		_set_status("最多选择 %d 个目标，然后点击“确认目标”。" % int(requirement.get("count", 0)))
-		_refresh_all()
-	elif engine.card_needs_target(card):
-		_pending_card_index = index
-		_pending_mode = "target"
-		_pending_candidates = engine.target_candidates(card, player_side)
-		_set_status("请选择目标。")
-		_refresh_all()
-	else:
-		_play_pending({})
+	_card_info_dialog.show_card(card)
 
 
 func _on_spell_played(side: String, card: CardData) -> void:
@@ -1314,11 +1252,13 @@ func _rebuild_hand() -> void:
 				int(display_stats.get("attack", card.attack)),
 				int(display_stats.get("health", card.health))
 			)
-		tile.pressed.connect(_on_hand_pressed.bind(index))
+		# 单击手牌只弹出信息介绍（和长按实体同一个弹窗），不再打出；出牌只能靠拖拽。
+		tile.pressed.connect(_on_hand_card_info.bind(index))
 		tile.gui_input.connect(_on_hand_tile_gui_input.bind(index))
 		var playable: bool = _is_hand_card_playable(card, index)
-		tile.disabled = not playable
-		# 费用够、阶段也允许的手牌：描一圈高亮，提示“现在可以打出”。
+		# 单击只负责弹信息，所以不能把按钮 disabled（disabled 会吞掉点击）；
+		# 能不能打出由边框高亮提示，真正的校验在拖拽落点逻辑里。
+		tile.disabled = false
 		tile.set_playable_highlight(playable)
 
 
@@ -1372,7 +1312,7 @@ func _can_player_act() -> bool:
 
 
 ## 这张手牌此刻是否真的能打出（无待选目标 + 轮到我方 + 阶段允许 + 费用够）。
-## 与 _on_hand_pressed 的拦截条件保持一致，供按钮可用状态与边缘高亮共用。
+## 与拖拽出牌 _on_hand_drag_drop 的拦截条件保持一致，供按钮可用状态与边缘高亮共用。
 func _is_hand_card_playable(card: CardData, index: int) -> bool:
 	if _pending_mode != "" or not _can_player_act():
 		return false
