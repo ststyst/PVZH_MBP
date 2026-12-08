@@ -8,6 +8,7 @@ extends RefCounted
 ##   keyword == 'team_up' and not tribe == 'pet'
 ##   name == 'fireball'
 ##   deck_includable == false
+##   armor >= 2                     （直接写词缀 id = 比该词缀的数值，可按 >/>=/</<=/!= 比较）
 ##
 ## 如果没有显式写出 deck_includable 条件，匹配时自动要求卡牌可被组入牌组。
 
@@ -16,6 +17,8 @@ var errors: Array[String] = []
 var ast: Dictionary = {}
 var has_deck_includable_condition: bool = false
 var name_only: String = ""
+
+const KEYWORD_VALUE_PREFIX: String = "keyword_value:"
 
 var _tokens: Array[Dictionary] = []
 var _index: int = 0
@@ -70,6 +73,7 @@ static func _values_of_card(card: CardData) -> Dictionary:
 		"category": card.class_category,
 		"keywords": card.keywords,
 		"tribes": card.tribes,
+		"keyword_values": card.keyword_values.duplicate(),
 		"deck_includable": card.deck_includable,
 		"cost": card.cost,
 	}
@@ -108,6 +112,11 @@ func _match_condition_values(node: Dictionary, values: Dictionary) -> bool:
 	var op: String = str(node.get("op", "=="))
 	var value: String = str(node.get("value", "")).to_lower()
 	var equal_op: bool = op == "==" or op == "="
+	# 词缀数值：armor >= 2 / 词缀 id 直接当字段名比较数值。
+	if field.begins_with(KEYWORD_VALUE_PREFIX):
+		var keyword_id: String = field.substr(KEYWORD_VALUE_PREFIX.length())
+		var keyword_values: Dictionary = values.get("keyword_values", {})
+		return _compare_int(int(keyword_values.get(keyword_id, 0)), op, int(value))
 	match field:
 		"name":
 			var actual_name: String = str(values.get("name", "")).to_lower()
@@ -339,6 +348,10 @@ func _normalize_field(field: String) -> String:
 			return "health"
 		"slot", "slot_index", "位置", "格子":
 			return "slot"
+	# 其它字段按「词缀数值」解释：armor >= 2 / first_strike >= 1（词缀 id 小写）。
+	var keyword_id: String = field.to_lower()
+	if CardKeywords.has(keyword_id):
+		return KEYWORD_VALUE_PREFIX + keyword_id
 	return ""
 
 

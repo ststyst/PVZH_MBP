@@ -222,13 +222,15 @@ func _exec_primitive(statement: Dictionary) -> void:
 			context.environment_grant_keyword(
 				_as_string(_eval(arguments[0], {})),
 				_as_int(_eval(arguments[1], {})),
-				_as_string(_eval(arguments[2], {}))
+				_as_string(_eval(arguments[2], {})),
+				_as_string(_eval(arguments[3], {})) if arguments.size() > 3 else ""
 			)
 		"environment_grant_keyword_persistent":
 			context.environment_grant_keyword_persistent(
 				_as_string(_eval(arguments[0], {})),
 				_as_int(_eval(arguments[1], {})),
-				_as_string(_eval(arguments[2], {}))
+				_as_string(_eval(arguments[2], {})),
+				_as_string(_eval(arguments[3], {})) if arguments.size() > 3 else ""
 			)
 		"transform":
 			context.transform_targets(
@@ -246,7 +248,8 @@ func _exec_primitive(statement: Dictionary) -> void:
 				_as_int(_eval(arguments[0], {})),
 				_as_int(_eval(arguments[1], {})),
 				_as_int(_eval(arguments[2], {})),
-				_as_string(_eval(arguments[3], {}))
+				_as_string(_eval(arguments[3], {})),
+				_as_string(_eval(arguments[4], {})) if arguments.size() > 4 else ""
 			)
 		"choose":
 			var choose_count: int = maxi(_as_int(_eval(arguments[0], {})), 0)

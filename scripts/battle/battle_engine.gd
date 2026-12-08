@@ -1350,6 +1350,7 @@ func grant_environment_keyword(
 	keyword: String,
 	value: int,
 	side_filter: String,
+	entity_filter: String = "",
 ) -> void:
 	if column < 0 or column >= COLUMN_COUNT:
 		return
@@ -1359,15 +1360,20 @@ func grant_environment_keyword(
 	var filter: String = side_filter.strip_edges().to_lower()
 	var layers: int = maxi(value, 1)
 	var buff_id: String = "temp_%s" % normalized
+	var def: Dictionary = {
+		"keyword": normalized,
+		"value": layers,
+		"side_filter": filter,
+		"owner_side": owner_side,
+		"entity_filter": entity_filter.strip_edges(),
+	}
 	var defs: Array = environment_keyword_defs.get(column, [])
-	defs.append({"keyword": normalized, "value": layers, "side_filter": filter, "owner_side": owner_side})
+	defs.append(def)
 	environment_keyword_defs[column] = defs
 	for entity: BattleEntity in entities.duplicate():
 		if not entity.is_alive() or entity.column != column:
 			continue
-		if filter == "ally" and entity.side != owner_side:
-			continue
-		if filter == "enemy" and entity.side == owner_side:
+		if not _environment_grant_matches(entity, def):
 			continue
 		if not apply_buff_handle(entity, buff_id, layers):
 			continue
@@ -1380,11 +1386,7 @@ func _apply_environment_grants_to_entity(entity: BattleEntity, column: int) -> v
 	if entity == null or not entity.is_alive():
 		return
 	for definition: Dictionary in environment_keyword_defs.get(column, []):
-		var filter: String = str(definition.get("side_filter", "all"))
-		var owner: String = str(definition.get("owner_side", ""))
-		if filter == "ally" and entity.side != owner:
-			continue
-		if filter == "enemy" and entity.side == owner:
+		if not _environment_grant_matches(entity, definition):
 			continue
 		var buff_id: String = "temp_%s" % str(definition.get("keyword", ""))
 		var layers: int = maxi(int(definition.get("value", 1)), 1)
@@ -1394,6 +1396,32 @@ func _apply_environment_grants_to_entity(entity: BattleEntity, column: int) -> v
 		grants.append({"entity_id": entity.entity_id, "buff_id": buff_id, "layers": layers})
 		environment_keyword_grants[column] = grants
 
+
+## 环境光环定义是否命中某实体：side_filter（ally/enemy/all）+ 可选实体筛选表达式。
+## 筛选按在场实体的**当前状态**判定（含 Buff/环境赋予的词缀与词缀数值）。
+func _environment_grant_matches(entity: BattleEntity, definition: Dictionary) -> bool:
+	if entity == null or not entity.is_alive():
+		return false
+	var filter: String = str(definition.get("side_filter", "all"))
+	var owner: String = str(definition.get("owner_side", ""))
+	if filter == "ally" and entity.side != owner:
+		return false
+	if filter == "enemy" and entity.side == owner:
+		return false
+	var entity_filter: String = str(definition.get("entity_filter", "")).strip_edges()
+	if entity_filter.is_empty():
+		return true
+	var parsed := CardFilter.new()
+	if not parsed.parse(entity_filter):
+		return false
+	return parsed.matches_values(_environment_filter_values(entity), false)
+
+
+## 环境光环筛选用的字段快照（在光环数值口径上补词缀数值）。
+func _environment_filter_values(entity: BattleEntity) -> Dictionary:
+	var values: Dictionary = _aura_filter_values(entity)
+	values["keyword_values"] = entity.keyword_values.duplicate()
+	return values
 
 func _remove_entity_environment_grants(entity: BattleEntity, column: int) -> void:
 	if entity == null:
@@ -1415,19 +1443,22 @@ func grant_environment_keyword_persistent(
 	keyword: String,
 	value: int,
 	side_filter: String,
+	entity_filter: String = "",
 ) -> void:
 	if column < 0 or column >= COLUMN_COUNT:
 		return
 	var normalized: String = CardKeywords.normalize(keyword)
 	if not CardKeywords.has(normalized):
 		return
-	var filter: String = side_filter.strip_edges().to_lower()
+	var definition: Dictionary = {
+		"side_filter": side_filter.strip_edges().to_lower(),
+		"owner_side": owner_side,
+		"entity_filter": entity_filter.strip_edges(),
+	}
 	for entity: BattleEntity in entities.duplicate():
 		if not entity.is_alive() or entity.column != column:
 			continue
-		if filter == "ally" and entity.side != owner_side:
-			continue
-		if filter == "enemy" and entity.side == owner_side:
+		if not _environment_grant_matches(entity, definition):
 			continue
 		give_keyword_handle(entity, normalized, maxi(value, 1))
 
@@ -2128,6 +2159,7 @@ func grant_environment_stats(
 	health_delta: int,
 	shield_delta: int,
 	side_filter: String,
+	entity_filter: String = "",
 ) -> void:
 	if column < 0 or column >= COLUMN_COUNT:
 		return
@@ -2139,10 +2171,15 @@ func grant_environment_stats(
 		"shield": shield_delta,
 		"side_filter": filter,
 		"owner_side": owner_side,
+		"entity_filter": entity_filter.strip_edges(),
 	})
 	environment_stat_defs[column] = defs
+	# 只把「这条新定义」补给已有实体；否则第二次授予会把旧定义重复叠加一遍。
+	var definition: Dictionary = defs[defs.size() - 1]
 	for entity: BattleEntity in entities.duplicate():
-		_apply_environment_stats_to_entity(entity, column)
+		if not entity.is_alive() or entity.column != column:
+			continue
+		_apply_environment_stat_definition(entity, column, definition)
 	_resolve_deaths_now()
 
 
@@ -2150,28 +2187,29 @@ func _apply_environment_stats_to_entity(entity: BattleEntity, column: int) -> vo
 	if entity == null or not entity.is_alive():
 		return
 	for definition: Dictionary in environment_stat_defs.get(column, []):
-		var filter: String = str(definition.get("side_filter", "all"))
-		var owner: String = str(definition.get("owner_side", ""))
-		if filter == "ally" and entity.side != owner:
-			continue
-		if filter == "enemy" and entity.side == owner:
-			continue
-		var attack_delta: int = int(definition.get("attack", 0))
-		var health_delta: int = int(definition.get("health", 0))
-		var shield_delta: int = int(definition.get("shield", 0))
-		entity.attack = maxi(entity.attack + attack_delta, 0)
-		entity.max_health = maxi(entity.max_health + health_delta, 1)
-		entity.health = clampi(entity.health + health_delta, 0, entity.max_health)
-		entity.shield = maxi(entity.shield + shield_delta, 0)
-		var grants: Array = environment_stat_grants.get(column, [])
-		grants.append({
-			"entity_id": entity.entity_id,
-			"attack": attack_delta,
-			"health": health_delta,
-			"shield": shield_delta,
-		})
-		environment_stat_grants[column] = grants
-		display_state_changed.emit(entity)
+		_apply_environment_stat_definition(entity, column, definition)
+
+
+## 套用一条环境数值定义（调用方负责列与存活判断）。
+func _apply_environment_stat_definition(entity: BattleEntity, column: int, definition: Dictionary) -> void:
+	if not _environment_grant_matches(entity, definition):
+		return
+	var attack_delta: int = int(definition.get("attack", 0))
+	var health_delta: int = int(definition.get("health", 0))
+	var shield_delta: int = int(definition.get("shield", 0))
+	entity.attack = maxi(entity.attack + attack_delta, 0)
+	entity.max_health = maxi(entity.max_health + health_delta, 1)
+	entity.health = clampi(entity.health + health_delta, 0, entity.max_health)
+	entity.shield = maxi(entity.shield + shield_delta, 0)
+	var grants: Array = environment_stat_grants.get(column, [])
+	grants.append({
+		"entity_id": entity.entity_id,
+		"attack": attack_delta,
+		"health": health_delta,
+		"shield": shield_delta,
+	})
+	environment_stat_grants[column] = grants
+	display_state_changed.emit(entity)
 
 
 func _remove_entity_environment_stats(entity: BattleEntity, column: int) -> void:
@@ -2660,6 +2698,7 @@ func _aura_filter_values(entity: BattleEntity) -> Dictionary:
 		"category": card.class_category,
 		"keywords": entity.keywords.duplicate(),
 		"tribes": card.tribes.duplicate(),
+		"keyword_values": entity.keyword_values.duplicate(),
 		"deck_includable": card.deck_includable,
 		"cost": entity.cost,
 		# 判定用“不含光环自身加成”的当前数值，避免数值光环自我强化/抖动。

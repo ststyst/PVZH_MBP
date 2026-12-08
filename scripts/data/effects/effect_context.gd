@@ -187,11 +187,11 @@ func give_keyword(_target, _keyword: String, _value: int = 0) -> void:
 	push_warning("EffectContext.give_keyword 未实现：需要战斗层提供")
 
 
-func environment_grant_keyword(_keyword: String, _value: int, _side_filter: String) -> void:
+func environment_grant_keyword(_keyword: String, _value: int, _side_filter: String, _filter_text: String = "") -> void:
 	push_warning("EffectContext.environment_grant_keyword 未实现：需要战斗层提供")
 
 
-func environment_grant_keyword_persistent(_keyword: String, _value: int, _side_filter: String) -> void:
+func environment_grant_keyword_persistent(_keyword: String, _value: int, _side_filter: String, _filter_text: String = "") -> void:
 	push_warning("EffectContext.environment_grant_keyword_persistent 未实现：需要战斗层提供")
 
 
@@ -203,7 +203,7 @@ func transform_hand(_side_filter: String, _old_filter: String, _new_filter: Stri
 	push_warning("EffectContext.transform_hand 未实现：需要战斗层提供")
 
 
-func environment_grant_stats(_attack: int, _health: int, _shield: int, _side_filter: String) -> void:
+func environment_grant_stats(_attack: int, _health: int, _shield: int, _side_filter: String, _filter_text: String = "") -> void:
 	push_warning("EffectContext.environment_grant_stats 未实现：需要战斗层提供")
 
 

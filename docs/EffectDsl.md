@@ -373,9 +373,9 @@ shuffle_buried_positions(hero)
 |---|---|---|
 | `place_environment(offset, card_name)` | 相对列偏移、环境英文名 | 在基准列偏移处放置环境；受保护环境不可覆盖；失败静默返回 false |
 | `clear_environment([offset])` | 可选相对列偏移 | 把该列环境清回中立默认环境；不触发 `environment_played` |
-| `environment_grant_stats(attack, health, shield, side_filter)` | 三项数值、`'ally'`/`'enemy'`/`'all'` | 当前环境给**同列**符合条件的实体加数值（含上限/护盾），之后进入同列的实体自动获得；环境被覆盖/清除或实体离开时撤销 |
-| `environment_grant_keyword(keyword, value, side_filter)` | 词缀、数值、阵营过滤 | 同列临时授予词缀（内部 `temp_<keyword>` buff，`value` 层数）；撤销时机同上 |
-| `environment_grant_keyword_persistent(keyword, value, side_filter)` | 同上 | 只给**当时**同列实体永久词缀，环境更换后仍保留 |
+| `environment_grant_stats(attack, health, shield, side_filter[, filter])` | 三项数值、`'ally'`/`'enemy'`/`'all'`、可选实体筛选 | 当前环境给**同列**符合条件的实体加数值（含上限/护盾），之后进入同列的实体自动获得；环境被覆盖/清除或实体离开时撤销。`filter` 是卡牌筛选表达式（词缀/词缀数值/流派等，见 §6），如 `"keyword == 'deadly'"`、`"tribe == 'pea'"`、`"first_strike >= 2"` |
+| `environment_grant_keyword(keyword, value, side_filter[, filter])` | 词缀、数值、阵营过滤、可选实体筛选 | 同列临时授予词缀（内部 `temp_<keyword>` buff，`value` 层数）；撤销时机同上；`filter` 用法同上 |
+| `environment_grant_keyword_persistent(keyword, value, side_filter[, filter])` | 同上 | 只给**当时**同列且满足 `filter` 的实体永久词缀，环境更换后仍保留 |
 
 ### 4.5 手牌 / 牌库 / 费用
 
@@ -484,7 +484,7 @@ deal_damage(chosen, 3)
 
 ### 6.1 卡牌筛选表达式（`CardFilter`）
 
-用于 `evolve(filter)`、`transform(target, filter)`、`summon_matching(filter)`、`entities_matching(...)`、`add_random_cards_to_*`、`put_card_on_deck_top`、`aura_buff` 的 `filter` / `source_filter` 参数。
+用于 `evolve(filter)`、`transform(target, filter)`、`summon_matching(filter)`、`entities_matching(...)`、`add_random_cards_to_*`、`put_card_on_deck_top`、`aura_buff` 的 `filter` / `source_filter` 参数，以及 `environment_grant_stats` / `environment_grant_keyword` / `environment_grant_keyword_persistent` 的可选筛选参数。
 
 **语法**：`字段 运算符 值`，支持 `and` / `or` / `not`（也接受 `&&` / `||`）与括号；字符串单双引号均可，比较不区分大小写。
 
@@ -497,11 +497,12 @@ deal_damage(chosen, 3)
 | `category` / `class_category` | 职业类别 | 如 `'pea'` |
 | `keyword` | 词缀 id | 含「拥有」语义 |
 | `tribe` | 流派 id | 含「拥有」语义 |
+| **词缀 id 直接当字段** | 该词缀的**数值** | 如 `first_strike >= 2`、`mole == 1`（没有该词缀数值按 0 处理，字段名必须是合法词缀 id） |
 | `cost` | 整数 | 支持 `== != < <= > >=` |
 | `attack` / `health` / `slot` | 整数 | **只对在场实体筛选有效**（`entities_matching` 等），卡牌数据库里没有这些字段时按 0 处理 |
 | `deck_includable` | `true` / `false` | 是否可编入牌组 |
 
-- **默认要求可编入牌组**：没有显式写 `deck_includable` 条件时，匹配会自动排除不可编入牌组的牌（令牌等）；要包含令牌子请显式写 `deck_includable == false`。
+- **默认要求可编入牌组**：没有显式写 `deck_includable` 条件时，匹配会自动排除不可编入牌组的牌（令牌等）；要包含令牌子请显式写 `deck_includable == false`。环境光环/`aura_buff` 这类「在场筛选」不套这条限制。
 - 筛选写法错误不会崩，能力不生效并在运行错误里记录原因。
 
 ```filter
@@ -510,6 +511,7 @@ class == 'smarty' or class == 'guardian'
 keyword == 'team_up' and not tribe == 'pet'
 deck_includable == false
 cost <= 3 and kind == 'entity'
+first_strike >= 2 and tribe == 'pea'
 ```
 
 ### 6.2 词缀筛选（`KeywordFilter`）
@@ -860,6 +862,11 @@ environment_grant_stats(1, 1, 0, 'ally')
 
 # 本列全体获得致命
 environment_grant_keyword('deadly', 1, 'all')
+
+# 只给带 deadly 的友方 +1/+1；只给豌豆友方两栖；只给先攻 >= 2 的友方 +2 防御
+environment_grant_stats(1, 1, 0, 'ally', "keyword == 'deadly'")
+environment_grant_keyword('amphibious', 1, 'ally', "tribe == 'pea'")
+environment_grant_stats(0, 0, 2, 'ally', "first_strike >= 2")
 
 # 放置时顺手给本列友方回血
 heal(entities_in_column(0, 0, 'ally'), 2)

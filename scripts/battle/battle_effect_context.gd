@@ -428,12 +428,12 @@ func give_keyword(target, keyword: String, value: int = 0) -> void:
 	engine.give_keyword_handle(target, keyword, value)
 
 
-func environment_grant_keyword(keyword: String, value: int, side_filter: String) -> void:
-	engine.grant_environment_keyword(base_column, caster_side, keyword, value, side_filter)
+func environment_grant_keyword(keyword: String, value: int, side_filter: String, filter_text: String = "") -> void:
+	engine.grant_environment_keyword(base_column, caster_side, keyword, value, side_filter, filter_text)
 
 
-func environment_grant_keyword_persistent(keyword: String, value: int, side_filter: String) -> void:
-	engine.grant_environment_keyword_persistent(base_column, caster_side, keyword, value, side_filter)
+func environment_grant_keyword_persistent(keyword: String, value: int, side_filter: String, filter_text: String = "") -> void:
+	engine.grant_environment_keyword_persistent(base_column, caster_side, keyword, value, side_filter, filter_text)
 
 
 func transform_targets(targets: Array, filter_text: String) -> void:
@@ -447,8 +447,8 @@ func transform_hand(side_filter: String, old_filter: String, new_filter: String)
 	engine.transform_hand(caster_side, side_filter, old_filter, new_filter)
 
 
-func environment_grant_stats(attack: int, health: int, shield: int, side_filter: String) -> void:
-	engine.grant_environment_stats(base_column, caster_side, attack, health, shield, side_filter)
+func environment_grant_stats(attack: int, health: int, shield: int, side_filter: String, filter_text: String = "") -> void:
+	engine.grant_environment_stats(base_column, caster_side, attack, health, shield, side_filter, filter_text)
 
 
 func destroy(target, from_spell: bool = false) -> void:
