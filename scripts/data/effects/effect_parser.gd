@@ -130,6 +130,7 @@ const PRIMITIVES: Dictionary = {
 	"place_environment": {"min": 2, "max": 2},
 	"clear_environment": {"min": 0, "max": 1},
 	"summon_matching": {"min": 1, "max": 5},
+	"summon_matching_other_column": {"min": 1, "max": 2},
 	"apply_buff": {"min": 2, "max": 3},
 	"temp_buff": {"min": 4, "max": 6},
 	"remove_buff": {"min": 2, "max": 2},

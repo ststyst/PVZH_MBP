@@ -365,6 +365,7 @@ shuffle_buried_positions(hero)
 | `summon_matching(filter, column)` | 筛选、列 | 指定列召唤（坐标约定同上） |
 | `summon_matching(filter, min, max)` | 筛选、列范围 | 范围内随机顺序尝试 |
 | `summon_matching(…, keyword_text)` | 末尾可选词缀（逗号分隔） | 先赋词缀再入场：词缀参与放置判定并持久保留 |
+| `summon_matching_other_column(filter[, keyword_text])` | 筛选、可选词缀 | 在**基准列以外**的随机一列召唤（环境 = 自己所在列以外、实体 = 自身列以外、锦囊 = 选中列以外）；其它列按随机顺序逐个尝试，全都不合法就静默失败 |
 
 ### 4.4 环境
 
@@ -528,6 +529,7 @@ amphibious and not frozen
 | `entities_matching(filter)` | 全场存活实体里筛 |
 | `entities_matching(范围, filter)` | 先在范围（`all_allies` / `enemy_entities` / `entities_in_column(...)` / 事件数组等）里取候选，再按筛选 |
 | `summon_matching(filter[, column])` | 召唤符合筛选的随机实体 |
+| `summon_matching_other_column(filter)` | 在自身列以外的随机一列召唤（用于「另一条随机线」类效果） |
 | `evolve(filter)` | 进化可放置的原实体筛选 |
 | `highest(集合, 数值名[, 条件])` / `lowest(...)` | 收窄 + 取极值 |
 
@@ -776,6 +778,13 @@ summon('gnoll', 3)
 summon('gnoll', 2, 4, 'has_enemy')
 summon_matching("kind == 'entity' and cost <= 2")
 summon_matching("tribe == 'pea'", 3, "amphibious")
+```
+
+```text
+# 环境：本列有友方实体入场 → 在「另一条随机线」召唤一个符合筛选的随机实体
+# 环境事件天然只监听自己所在列；side 以环境拥有者为基准。
+when enter(side == 'ally'):
+	summon_matching_other_column("kind == 'entity' and cost <= 2")
 ```
 
 ### 11.4 锦囊：多目标

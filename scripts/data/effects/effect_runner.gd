@@ -343,6 +343,14 @@ func _exec_primitive(statement: Dictionary) -> void:
 				sm_keyword = _as_string(sm_optional[2])
 				sm_preference = _as_string(sm_optional[3])
 			context.summon_matching(sm_filter, sm_column, sm_max_column, sm_keyword, sm_preference)
+		"summon_matching_other_column":
+			# 形式：summon_matching_other_column(filter[, keyword])
+			# 在「基准列以外」的随机一列召唤符合筛选的随机实体（环境=自身列以外）。
+			var other_filter: String = _as_string(_eval(arguments[0], {}))
+			var other_keyword: String = ""
+			if arguments.size() > 1:
+				other_keyword = _as_string(_eval(arguments[1], {}))
+			context.summon_matching_other_column(other_filter, other_keyword)
 		"apply_buff", "remove_buff":
 			var buff_targets: Array = _resolve_argument_target(arguments[0])
 			if buff_targets.size() != 1:

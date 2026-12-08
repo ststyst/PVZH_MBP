@@ -724,6 +724,31 @@ func summon_matching(
 	engine.summon_matching_in_columns(caster_side, columns, preferred_slot, filter_text, keyword_text, preference)
 
 
+## 在「基准列以外」的随机一列召唤一个符合筛选的随机实体。
+## 基准列：环境 = 它所在列、实体 = 自身列、锦囊 = 选中/打出的列。
+## 随机顺序逐个尝试其它列（跳过墓碑/占满/词缀不允许的列），全都不行就静默失败。
+func summon_matching_other_column(filter_text: String, granted_keyword_text: String = "") -> void:
+	var base: int = _base_reference_column()
+	var columns: Array[int] = []
+	for column: int in range(BattleEngine.COLUMN_COUNT):
+		if column == base:
+			continue
+		columns.append(column)
+	if columns.is_empty():
+		return
+	for index: int in range(columns.size() - 1, 0, -1):
+		var swap_index: int = engine.rng.randi_range(0, index)
+		var swap_value: int = columns[index]
+		columns[index] = columns[swap_index]
+		columns[swap_index] = swap_value
+	var preferred_slot: int = BattleEngine.SLOT_NORMAL
+	if _self_handle is BattleEntity:
+		preferred_slot = (_self_handle as BattleEntity).slot
+	elif chosen_slot >= 0:
+		preferred_slot = chosen_slot
+	engine.summon_matching_in_columns(caster_side, columns, preferred_slot, filter_text, granted_keyword_text, "")
+
+
 ## 当前回合数（从 1 开始）。任何上下文都能用（实体异能 / 锦囊 / 环境 / 手牌被动）。
 func turn_number() -> int:
 	return engine.turn
