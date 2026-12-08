@@ -564,7 +564,7 @@ deal_damage(entities_matching(enemy_entities, "keyword == 'frost' and cost <= 3"
 | `marker_count(name[, target])` | 标志物名、可选英雄 | 英雄标志物数量 |
 | `energy_gained()` | — | 本次结算中获得的费用量 |
 | `hero_health([target])` | 可选英雄 | 英雄当前生命 |
-| `column_abs(target)` | 目标实体 | 该实体所在绝对列（1~5） |
+| `column_abs([target])` | 可选目标实体 | 绝对列 1~5：传实体 → 该实体所在列；**不传 → 「基准列」**（实体异能 = 自身列、**环境 = 它自己所在列**、锦囊 = 选中/打出的列）；无法确定返回 0 |
 | `front_enemy()` | — | 基准列上“靠前”的敌方实体句柄；没有则返回 null（可用 `is_entity` 判空） |
 | `min(a, b)` / `max(a, b)` | 数值 | 取小/取大 |
 
@@ -1074,6 +1074,15 @@ clear_environment()
 choose_column()
 if environment_kind() == 'water':
 	deal_damage(entities_in_column(0, 0, 'both'), 2)
+```
+
+```text
+# 环境按自身所在列（1~5）做不同效果：column_abs() 不传参就是环境自己的列
+when turn_start:
+	if column_abs() <= 2:
+		heal(entities_in_column(0, 0, 'ally'), 1)
+	else:
+		deal_damage(entities_in_column(0, 0, 'enemy'), 1)
 ```
 
 ### 11.19 查询与挑选

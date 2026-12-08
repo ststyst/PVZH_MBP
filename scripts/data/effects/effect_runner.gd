@@ -621,6 +621,17 @@ func _eval_call(expression: Dictionary, facts: Dictionary) -> Variant:
 			if entity_candidates.size() != 1:
 				return false
 			return context != null and context.is_entity_handle(entity_candidates[0])
+		"column_abs":
+			# 0 个参数：读“基准列”的绝对编号（实体自身列 / 环境所在列 / 锦囊选中列）；
+			# 1 个参数：读指定实体所在列。返回 0 表示无法确定。
+			var column_target: Variant = null
+			if not arguments.is_empty():
+				var column_handles: Array = _resolve_argument_target(arguments[0], facts)
+				if column_handles.size() != 1:
+					_error("column_abs 需要单个实体目标", _line_of(expression))
+					return 0
+				column_target = column_handles[0]
+			return context.column_abs(column_target)
 		"environment_kind", "environment_owner":
 			# 0 个参数：读当前基准列（实体自身列 / 锦囊选择列）；
 			# 1 个参数：显式指定实体，读该实体所在列。

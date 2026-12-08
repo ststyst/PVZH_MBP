@@ -724,6 +724,16 @@ func summon_matching(
 	engine.summon_matching_in_columns(caster_side, columns, preferred_slot, filter_text, keyword_text, preference)
 
 
+## 目标所在列（绝对 1~5）。不带参数时返回「基准列」的绝对编号：
+## 实体异能读自身列、环境读它所在列、锦囊读选中/打出的列。无法确定时返回 0。
+func column_abs(target = null) -> int:
+	if target is BattleEntity:
+		var target_entity: BattleEntity = target
+		return target_entity.column + 1 if target_entity.alive else 0
+	var column: int = _base_reference_column()
+	return column + 1 if column >= 0 else 0
+
+
 ## 目标所在列的环境种类（环境 id）。不带参数时读当前基准列：
 ## 实体异能读自身列，锦囊读打出时选择的列。
 func environment_kind(target = null) -> String:

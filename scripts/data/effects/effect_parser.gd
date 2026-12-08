@@ -187,7 +187,7 @@ const QUERIES: Dictionary = {
 	"random_targets": {"min": 2, "max": 2},
 	"count_buff_in_columns": {"min": 4, "max": 4},
 	"buried_in_columns": {"min": 3, "max": 3},
-	"column_abs": {"min": 1, "max": 1},
+	"column_abs": {"min": 0, "max": 1},
 	"front_enemy": {"min": 0, "max": 0},
 }
 
