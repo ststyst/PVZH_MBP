@@ -51,3 +51,33 @@ func test_can_challenge_rules() -> void:
 	assert_true(lan.call("can_challenge", {"faction": "p", "allow_same": true}), "双方都开：可以")
 	assert_true(lan.call("can_challenge", {"faction": "z", "allow_same": false}), "不同阵营不受开关影响")
 	lan.free()
+
+func test_parse_address_forms() -> void:
+	var full: Dictionary = LanBattleScript.parse_address("192.168.1.10:45800")
+	assert_eq(str(full.get("ip", "")), "192.168.1.10")
+	assert_eq(int(full.get("port", 0)), 45800)
+	assert_eq(str(full.get("password", "")), "")
+	var no_port: Dictionary = LanBattleScript.parse_address("10.0.0.5")
+	assert_eq(str(no_port.get("ip", "")), "10.0.0.5")
+	assert_eq(int(no_port.get("port", 0)), LanBattleScript.BATTLE_PORT_BASE)
+	var with_password: Dictionary = LanBattleScript.parse_address("1.2.3.4:7001#mypw")
+	assert_eq(str(with_password.get("ip", "")), "1.2.3.4")
+	assert_eq(int(with_password.get("port", 0)), 7001)
+	assert_eq(str(with_password.get("password", "")), "mypw")
+	assert_eq(LanBattleScript.parse_address("").size(), 0)
+	assert_eq(LanBattleScript.parse_address("   ").size(), 0)
+
+
+func test_password_locked_and_manual_peers_not_one_click() -> void:
+	var lan: Node = LanBattleScript.new()
+	lan.set("_profile", {"faction": "p", "allow_same": true})
+	assert_false(
+		lan.call("can_challenge", {"faction": "p", "allow_same": true, "password_locked": true}),
+		"设了口令的房间不能一键挑战（要走手动连接）"
+	)
+	assert_false(
+		lan.call("can_challenge", {"faction": "z", "allow_same": false, "manual": true}),
+		"手动连接目标不出现在列表挑战里"
+	)
+	assert_false(lan.call("can_challenge", {"faction": "p", "allow_same": true, "manual": true}), "手动目标同样不参与")
+	lan.free()

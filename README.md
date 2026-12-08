@@ -29,7 +29,7 @@
 - 主界面 / 牌组列表 / 设置界面均为场景节点搭建（动态牌组行使用 `DeckRow.tscn`），便于直接在编辑器替换 UI 素材。
 - 卡牌美术：稀有度卡牌背景（`assets/cards/backgrounds/`）+ CSV `art_path` 外观图；缺图回退纯色外观。
 - 单机战斗：`scenes/battle/BattlePrep.tscn` 准备 + `Battle.tscn` 对战；战斗 UI 已全部节点化，可直接在编辑器部署素材；推荐卡组 CSV（`data/battle`）；简单 AI。
-- 对战模式：主界面「对战」→ `scenes/battle/BattleModeSelect.tscn`（人机 / 局域网）；局域网大厅 `scenes/battle/LanBattle.tscn`（选默认牌组、允许同阵营开关、搜索对手、确认战斗），实现为双端锁步，详见 `docs/MultiplayerSync.md`。
+- 对战模式：主界面「对战」→ `scenes/battle/BattleModeSelect.tscn`（人机 / 局域网）；局域网大厅 `scenes/battle/LanBattle.tscn`（选默认牌组、允许同阵营开关、搜索对手、手动连接 `IP:端口#口令`、确认战斗），实现为双端锁步；远程联机只需映射 TCP 对战端口（`user://lan_settings.json` 可固定端口与设置房间口令），详见 `docs/MultiplayerSync.md`。
 - 战斗卡牌/实体：手牌与牌组编辑共用 `CardTile.tscn`，实体使用 `BattleEntityView.tscn`；背景、外观、费用/攻击/生命图标均为空 Sprite2D 挂点。
 - 实体动画：整体/背景/外观三种模式，卡牌 `animation` 列用伪代码编排攻击/能力/死亡/法术动画。
 - 英雄机制：超能力牌池、特殊回合、充能护盾（上限/耐久/致命保护可配置）、必中伤害不充能。

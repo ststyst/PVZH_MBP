@@ -14,6 +14,9 @@ extends Control
 @onready var room_label: Label = %RoomLabel
 @onready var search_button: Button = %SearchButton
 @onready var peer_count_label: Label = %PeerCountLabel
+@onready var manual_address_edit: LineEdit = %ManualAddressEdit
+@onready var manual_connect_button: Button = %ManualConnectButton
+@onready var settings_hint: Label = %SettingsHint
 @onready var opponent_list: VBoxContainer = %OpponentList
 @onready var opponent_scroll: ScrollContainer = %OpponentScroll
 @onready var status_label: Label = %StatusLabel
@@ -33,6 +36,8 @@ func _ready() -> void:
 	popup_close_button.pressed.connect(_close_deck_popup)
 	popup_backdrop.gui_input.connect(_on_backdrop_input)
 	search_button.pressed.connect(_on_search_pressed)
+	manual_connect_button.pressed.connect(_on_manual_connect_pressed)
+	manual_address_edit.text_submitted.connect(_on_manual_address_submitted)
 	allow_same_check.toggled.connect(_on_allow_same_toggled)
 	LanBattle.peers_changed.connect(_on_peers_changed)
 	LanBattle.status_changed.connect(_on_lan_status_changed)
@@ -43,6 +48,7 @@ func _ready() -> void:
 	_update_search_ui()
 	_show_static_hint()
 	_set_status("选择一套带「默认」标签的牌组，然后开始搜索。")
+	settings_hint.text = "固定端口 / 房间口令：%s（tcp_port=0 自动选端口；room_password 留空=不要口令）" % LanBattle.get_settings_path()
 
 
 func _exit_tree() -> void:
@@ -190,6 +196,32 @@ func _on_allow_same_toggled(pressed: bool) -> void:
 	_set_status("同阵营英雄匹配已%s。" % ("允许" if pressed else "禁止"))
 
 
+# ----- 手动连接（内网穿透 / 直连） -----
+
+func _on_manual_address_submitted(_text: String) -> void:
+	_on_manual_connect_pressed()
+
+
+func _on_manual_connect_pressed() -> void:
+	var address_text: String = manual_address_edit.text.strip_edges()
+	if address_text.is_empty():
+		_set_status("请填写对方地址，例如 192.168.1.10:45800 或 1.2.3.4:7001#口令。", true)
+		return
+	if not LanBattle.is_lobby_active():
+		# 手动连接也要先进入大厅（需要本机牌组资料 + TCP 监听）。
+		var start_result: Dictionary = LanBattle.start_lobby(_build_profile())
+		if not bool(start_result.get("ok", false)):
+			_set_status(str(start_result.get("message", "进入大厅失败。")), true)
+			return
+		_remove_static_hint()
+		_update_search_ui()
+		_rebuild_opponents()
+	var result: Dictionary = LanBattle.challenge_address(address_text)
+	_set_status(str(result.get("message", "")), not bool(result.get("ok", false)))
+	if bool(result.get("ok", false)):
+		_rebuild_opponents()
+
+
 func _update_search_ui() -> void:
 	var active: bool = LanBattle.is_lobby_active()
 	search_button.text = "停止搜索" if active else "开始搜索对手"
@@ -197,7 +229,14 @@ func _update_search_ui() -> void:
 	deck_button.disabled = active
 	if active:
 		var room: Dictionary = LanBattle.get_my_room()
-		room_label.text = "本机房间：%s:%d" % [str(room.get("ip", "127.0.0.1")), int(room.get("port", 0))]
+		var notes: String = ""
+		if bool(room.get("fixed_port", false)):
+			notes += "（固定端口）"
+		if bool(room.get("password_locked", false)):
+			notes += "（需要口令）"
+		room_label.text = "本机房间：%s:%d%s" % [
+			str(room.get("ip", "127.0.0.1")), int(room.get("port", 0)), notes,
+		]
 	else:
 		room_label.text = "未开始搜索"
 		peer_count_label.text = ""
@@ -265,9 +304,12 @@ func _make_opponent_row(peer: Dictionary, same_faction: bool) -> Control:
 	var button := Button.new()
 	button.text = "确认战斗"
 	button.custom_minimum_size = Vector2(120, 48)
+	var password_locked: bool = bool(peer.get("password_locked", false))
 	var allowed: bool = LanBattle.can_challenge(peer)
 	button.disabled = not allowed
-	if not allowed and same_faction:
+	if password_locked:
+		button.tooltip_text = "对方设了房间口令，请用「手动连接」输入 IP:端口#口令"
+	elif not allowed and same_faction:
 		button.tooltip_text = "对方没有开启「允许同阵营英雄匹配」"
 	button.pressed.connect(_on_challenge_pressed.bind(str(peer.get("id", ""))))
 	row.add_child(button)

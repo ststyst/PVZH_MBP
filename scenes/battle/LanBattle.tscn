@@ -97,6 +97,30 @@ size_flags_horizontal = 3
 horizontal_alignment = 2
 theme_override_colors/font_color = Color(0.65098, 0.678431, 0.760784, 1)
 
+[node name="ManualRow" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ManualAddressEdit" type="LineEdit" parent="Margin/VBox/ManualRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "手动连接：IP:端口 或 IP:端口#口令（例 192.168.1.10:45800）"
+
+[node name="ManualConnectButton" type="Button" parent="Margin/VBox/ManualRow"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(140, 48)
+text = "手动连接"
+
+[node name="SettingsHint" type="Label" parent="Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.54902, 0.600000, 0.690196, 1)
+theme_override_font_sizes/font_size = 13
+text = "固定端口 / 房间口令在 user://lan_settings.json：tcp_port（0=自动）、room_password（留空=不要口令）。"
+autowrap_mode = 2
+
 [node name="OpponentScroll" type="ScrollContainer" parent="Margin/VBox"]
 unique_name_in_owner = true
 layout_mode = 2

@@ -39,10 +39,18 @@ const CHALLENGE_TIMEOUT_SECONDS: float = 6.0
 const HEARTBEAT_INTERVAL_SECONDS: float = 1.0
 const DISCONNECT_TIMEOUT_SECONDS: float = 8.0
 const MAX_FRAME_BYTES: int = 512 * 1024
+## 联机设置文件（用户可编辑）：{"tcp_port": 0 或固定端口, "room_password": ""}
+const SETTINGS_PATH: String = "user://lan_settings.json"
 
 var _mode: int = Mode.IDLE
 var _profile: Dictionary = {}
 var _instance_id: String = ""
+## 设置文件里指定的固定 TCP 端口（0 = 自动在 BATTLE_PORT_BASE..+COUNT 里挑空闲的）。
+var _fixed_tcp_port: int = 0
+## 房间口令（非空时，挑战方必须在 match_request 里带对的口令）。只在本机生效。
+var _room_password: String = ""
+## 本次挑战要发给对方的口令（手动连接时可填写；局域网自动挑战为空）。
+var _challenge_password: String = ""
 ## 发现到的对手：key(实例 id) -> {id,name,ip,port,hero_id,hero_name,faction,allow_same,deck_name,deck_count,last_seen_msec}
 var _peers: Dictionary = {}
 var _peer_by_key: Dictionary = {}
@@ -81,6 +89,76 @@ var _status_is_error: bool = false
 
 func _ready() -> void:
 	set_process(true)
+	load_settings()
+
+
+# ----- 设置（固定端口 / 房间口令） -----
+
+## 读取 user://lan_settings.json：tcp_port（0=自动）、room_password（留空=不带口令）。
+## 文件不存在时会写一份默认值，方便用户拿着改。
+func load_settings() -> void:
+	_fixed_tcp_port = 0
+	_room_password = ""
+	if not FileAccess.file_exists(SETTINGS_PATH):
+		_write_default_settings()
+		return
+	var file: FileAccess = FileAccess.open(SETTINGS_PATH, FileAccess.READ)
+	if file == null:
+		return
+	var text: String = file.get_as_text()
+	file.close()
+	var parsed: Variant = JSON.parse_string(text)
+	if not parsed is Dictionary:
+		push_warning("lan_settings.json 格式不对，已忽略。")
+		return
+	var data: Dictionary = parsed
+	_fixed_tcp_port = clampi(int(data.get("tcp_port", 0)), 0, 65535)
+	_room_password = str(data.get("room_password", "")).strip_edges()
+
+
+func _write_default_settings() -> void:
+	var file: FileAccess = FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
+	if file == null:
+		return
+	file.store_string(JSON.stringify({"tcp_port": 0, "room_password": ""}, "  "))
+	file.close()
+
+
+func get_settings_path() -> String:
+	return SETTINGS_PATH
+
+
+func get_fixed_tcp_port() -> int:
+	return _fixed_tcp_port
+
+
+func has_room_password() -> bool:
+	return not _room_password.is_empty()
+
+
+## 解析「IP[:端口][#口令]」；不带端口时用 BATTLE_PORT_BASE。返回 {} 表示格式不对。
+static func parse_address(text: String) -> Dictionary:
+	var raw: String = text.strip_edges()
+	if raw.is_empty():
+		return {}
+	var password: String = ""
+	var hash_index: int = raw.find("#")
+	if hash_index >= 0:
+		password = raw.substr(hash_index + 1).strip_edges()
+		raw = raw.substr(0, hash_index).strip_edges()
+	if raw.is_empty():
+		return {}
+	var host: String = raw
+	var port: int = BATTLE_PORT_BASE
+	var colon: int = raw.rfind(":")
+	if colon > 0:
+		var port_text: String = raw.substr(colon + 1).strip_edges()
+		if port_text.is_valid_int():
+			port = int(port_text)
+			host = raw.substr(0, colon).strip_edges()
+	if host.is_empty() or port <= 0 or port > 65535:
+		return {}
+	return {"ip": host, "port": port, "password": password}
 
 
 func _process(delta: float) -> void:
@@ -133,7 +211,14 @@ func get_peers() -> Array[Dictionary]:
 
 
 func get_my_room() -> Dictionary:
-	return {"ip": _local_ip_text(), "port": _battle_port, "discovery_port": _discovery_port}
+	return {
+		"ip": _local_ip_text(),
+		"port": _battle_port,
+		"discovery_port": _discovery_port,
+		"fixed_port": _fixed_tcp_port > 0,
+		"password_locked": has_room_password(),
+		"settings_path": SETTINGS_PATH,
+	}
 
 
 func get_match_info() -> Dictionary:
@@ -176,14 +261,22 @@ func start_lobby(profile: Dictionary) -> Dictionary:
 		])
 	_discovery_port = udp_port
 	_udp.set_broadcast_enabled(true)
-	# TCP 监听端口（别人来挑战我）
+	# TCP 监听端口（别人来挑战我）：优先用设置里的固定端口，否则在端口段里挑空闲的。
 	_server = TCPServer.new()
 	var tcp_port: int = 0
-	for index: int in range(BATTLE_PORT_COUNT):
-		var candidate: int = BATTLE_PORT_BASE + index
-		if _server.listen(candidate, "0.0.0.0") == OK:
-			tcp_port = candidate
-			break
+	if _fixed_tcp_port > 0:
+		if _server.listen(_fixed_tcp_port, "0.0.0.0") == OK:
+			tcp_port = _fixed_tcp_port
+		else:
+			_server = null
+			_close_sockets()
+			return _fail("固定端口 %d 被占用（改 user://lan_settings.json 的 tcp_port，或改成 0 自动选）。" % _fixed_tcp_port)
+	else:
+		for index: int in range(BATTLE_PORT_COUNT):
+			var candidate: int = BATTLE_PORT_BASE + index
+			if _server.listen(candidate, "0.0.0.0") == OK:
+				tcp_port = candidate
+				break
 	if tcp_port == 0:
 		_close_sockets()
 		return _fail("对战端口 %d..%d 都被占用。" % [
@@ -192,7 +285,11 @@ func start_lobby(profile: Dictionary) -> Dictionary:
 	_battle_port = tcp_port
 	_mode = Mode.LOBBY
 	_presence_elapsed = PRESENCE_INTERVAL_SECONDS
-	_set_status("正在局域网内搜索对手（本机房间 %s:%d）…" % [_local_ip_text(), _battle_port], false)
+	var port_note: String = "，固定端口" if _fixed_tcp_port > 0 else ""
+	var password_note: String = "，需要口令" if has_room_password() else ""
+	_set_status("正在搜索对手（本机房间 %s:%d%s%s）…" % [
+		_local_ip_text(), _battle_port, port_note, password_note,
+	], false)
 	_emit_peers_changed()
 	return {"ok": true, "message": "已进入大厅。", "port": _battle_port, "discovery_port": _discovery_port}
 
@@ -209,16 +306,48 @@ func update_profile(profile: Dictionary) -> void:
 	_presence_elapsed = PRESENCE_INTERVAL_SECONDS
 
 
-## 向某个对手发起挑战。
+## 向大厅列表里的对手发起挑战（局域网自动发现）。
 func challenge(peer_key: String) -> Dictionary:
 	if _mode != Mode.LOBBY:
 		return {"ok": false, "message": "当前不在大厅状态。"}
 	var target: Dictionary = _peer_by_key.get(peer_key, {})
 	if target.is_empty():
 		return {"ok": false, "message": "该对手已离线。"}
+	if bool(target.get("password_locked", false)):
+		return {"ok": false, "message": "对方设了房间口令，请用「手动连接」输入 IP:端口#口令。"}
 	if not can_challenge(target):
 		return {"ok": false, "message": "无法挑战该对手（同阵营匹配需要双方都开启）。"}
+	return _begin_challenge(target, "")
+
+
+## 手动连接远程对手（内网穿透 / 直连）：address 支持 IP、IP:端口、IP:端口#口令。
+func challenge_address(address_text: String, password_hint: String = "") -> Dictionary:
+	if _mode != Mode.LOBBY:
+		return {"ok": false, "message": "请先开始搜索（进入大厅）再手动连接。"}
+	var target: Dictionary = parse_address(address_text)
+	if target.is_empty():
+		return {"ok": false, "message": "地址格式不对，应为 IP:端口（可加 #口令）。"}
+	var password: String = str(target.get("password", ""))
+	if password.is_empty():
+		password = password_hint.strip_edges()
+	var target_name: String = "%s:%d" % [str(target.get("ip", "")), int(target.get("port", 0))]
+	var manual: Dictionary = {
+		"id": "manual:%s" % target_name,
+		"name": target_name,
+		"ip": str(target.get("ip", "")),
+		"port": int(target.get("port", 0)),
+		"faction": "",
+		"allow_same": true,
+		"password_locked": false,
+		"manual": true,
+		"last_seen_msec": Time.get_ticks_msec(),
+	}
+	return _begin_challenge(manual, password)
+
+
+func _begin_challenge(target: Dictionary, password: String) -> Dictionary:
 	_pending_target = target.duplicate(true)
+	_challenge_password = password
 	_mode = Mode.CHALLENGING
 	_challenge_elapsed = 0.0
 	_request_sent = false
@@ -233,12 +362,6 @@ func challenge(peer_key: String) -> Dictionary:
 		return {"ok": false, "message": "无法连接对手。"}
 	_set_status("正在连接 %s…" % str(target.get("name", "对手")), false)
 	return {"ok": true, "message": "已发起挑战。"}
-
-
-func cancel_challenge() -> void:
-	if _mode == Mode.CHALLENGING:
-		_abort_challenge("已取消挑战。")
-
 
 ## 结束对局：通知对手并断开。
 func end_match() -> void:
@@ -261,6 +384,7 @@ func close_all() -> void:
 	_pending_target = {}
 	_recv_expected = -1
 	_request_sent = false
+	_challenge_password = ""
 	_close_sockets()
 	_emit_peers_changed()
 
@@ -314,6 +438,7 @@ func _broadcast_presence() -> void:
 		"allow_same": bool(_profile.get("allow_same", false)),
 		"deck_name": str(_profile.get("deck_name", "")),
 		"deck_count": int(_profile.get("deck_count", 0)),
+		"password_locked": has_room_password(),
 	}
 	var bytes: PackedByteArray = JSON.stringify(payload).to_utf8_buffer()
 	for index: int in range(DISCOVERY_PORT_COUNT):
@@ -346,6 +471,7 @@ func _ingest_presence(message: Dictionary, ip: String) -> void:
 		"allow_same": bool(message.get("allow_same", false)),
 		"deck_name": str(message.get("deck_name", "")),
 		"deck_count": int(message.get("deck_count", 0)),
+		"password_locked": bool(message.get("password_locked", false)),
 		"last_seen_msec": Time.get_ticks_msec(),
 	}
 	_peers[peer_id] = _peer_by_key[peer_id]
@@ -368,6 +494,9 @@ func _expire_peers() -> void:
 ## 我这边能不能挑战它：不同阵营随时可以；同阵营需要双方都打开开关。
 func can_challenge(peer: Dictionary) -> bool:
 	if peer.is_empty():
+		return false
+	# 设了口令的房间不解锁局域网一键挑战，要走「手动连接 IP:端口#口令」。
+	if bool(peer.get("password_locked", false)) or bool(peer.get("manual", false)):
 		return false
 	var my_faction: String = str(_profile.get("faction", ""))
 	var other_faction: String = str(peer.get("faction", ""))
@@ -487,6 +616,7 @@ func _build_match_request() -> Dictionary:
 		"deck_name": str(_profile.get("deck_name", "")),
 		"deck_ids": _profile.get("deck_ids", []),
 		"allow_same": bool(_profile.get("allow_same", false)),
+		"password": _challenge_password,
 	}
 
 
@@ -520,6 +650,10 @@ func _handle_match_request(message: Dictionary) -> void:
 		return
 	if int(message.get("v", 0)) != PROTOCOL_VERSION:
 		_send_message({"t": "match_reject", "reason": "协议版本不一致。"})
+		return
+	# 房间口令：设了口令的房间只接受口令正确的挑战。
+	if not _room_password.is_empty() and str(message.get("password", "")) != _room_password:
+		_send_message({"t": "match_reject", "reason": "房间口令不正确。"})
 		return
 	var challenger: Dictionary = {
 		"name": str(message.get("name", "")),
