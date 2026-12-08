@@ -885,7 +885,7 @@ when ally_attack_gained:
   when hand_played:
       gain_attack(1)
   when ally_attack_gained:
-      buff_stats(self, 0, 1)","在手牌中：我方打出手牌时攻击+1；友方实体加攻时生命+1。",1,"",""
+	  buff_stats(self, 0, 1)","在手牌中：我方打出手牌时攻击+1；友方实体加攻时生命+1。",1,"",""
   ```
 
 - 效果：在手里每打出一张牌（实体/锦囊/环境都算）自己 +1 攻；每次友方实体攻击力提升自己 +1 生命；打出后按加成折进实体（例如触发两次后打出就是 4/5）。

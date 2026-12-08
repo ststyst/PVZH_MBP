@@ -1,92 +1,92 @@
-"english_name","chinese_name","kind","cost","attack","health","shield","class","rarity","keywords","tribes","ability","description","deck_includable","art_path","animation"
-"peashooter","豌豆射手","entity","1","1","2","0","grow","rare","","pea","","","1","",""
-"sunflower","向日葵","entity","1","0","1","0","solar","rare","","flower","when turn_start: gain_energy(1)","","1","",""
-"cherry_bomb","樱桃炸弹","spell","5","0","0","0","bloom","rare","","berry,fruit","choose_column(); deal_damage(entities_in_column(-1, 1, 'enemy'), 4)","","1","",""
-"wall_nut","坚果","entity","1","0","6","0","guardian","rare","team_up","nut","","","1","",""
-"potato_mine","土豆地雷","entity","1","0","1","0","guardian","rare","team_up","root","when die: damage_column(2)","","1","",""
-"snow_pea","寒冰射手","entity","2","2","2","0","smarty","rare","frost","pea,frozen","","","1","",""
-"chomper","大嘴花","entity","4","2","2","0","solar","rare","","venus_flytrap","when enter: destroy(entities_matching(entities_in_column(0, 0, 'enemy'), 'attack < 3'))","","1","",""
-"repeater","双发射手","entity","3","2","3","0","grow","rare","double_strike","pea","","","1","",""
-"puff_shroom","小喷菇","entity","0","1","1","0","bloom","rare","team_up","mushroom","","","1","",""
-"scaredy_shroom","胆小菇","entity","2","2","1","0","bloom","rare","team_up","mushroom","when enter(slot == 1): for_each(entities_matching(entities_in_column(0, 0, 'ally'), 'slot == 0')) as a: buff_stats(self, 2, 0)","","1","",""
-"fume_shroom","大喷菇","entity","3","2","3","0","solar","rare","strikethrough","mushroom","when enter: summon('puff_shroom', 0)","","1","",""
-"grave_buster","暮碑吞噬者","entity","3","2","2","0","guardian","rare","","root","when enter: for_each(entities_in_column(0, 0, 'enemy')) as e: if has_buff('buried', e): destroy(e); when die(side == 'enemy' and has_buff('buried', event)): add_random_cards_to_deck(hero, 2, 'name == ""silver_coin"" and deck_includable == false')","","1","",""
-"hypno_shroom","魅惑菇","entity","4","0","1","0","neutral","rare","","mushroom","when die: summon('hypno_shroom_token', 0)","","0","",""
-"hypno_shroom_token","魅惑菇令牌","entity","4","0","4","0","neutral","rare","","mushroom","when enter:
+english_name,chinese_name,kind,cost,attack,health,shield,class,rarity,keywords,tribes,ability,description,deck_includable,art_path,animation
+peashooter,豌豆射手,entity,1,1,2,0,grow,rare,,pea,,,1,,
+sunflower,向日葵,entity,1,0,1,0,solar,rare,,flower,when turn_start: gain_energy(1),回合开始：获得1点费用,1,,
+cherry_bomb,樱桃炸弹,spell,5,0,0,0,bloom,rare,,"berry,fruit","choose_column(); deal_damage(entities_in_column(-1, 1, 'enemy'), 4)",对某一列打出：对该列以及相邻两列上的所有敌方实体造成4点伤害,1,,
+wall_nut,坚果,entity,1,0,6,0,guardian,rare,team_up,nut,,组队,1,,
+potato_mine,土豆地雷,entity,1,0,1,0,guardian,rare,team_up,root,when die: damage_column(2),组队 自身死亡时：对当前线路造成2点伤害,1,,
+snow_pea,寒冰射手,entity,2,2,2,0,smarty,rare,frost,"pea,frozen",,冰冻打击,1,,
+chomper,大嘴花,entity,4,2,2,0,solar,rare,,venus_flytrap,"when enter: destroy(entities_matching(entities_in_column(0, 0, 'enemy'), 'attack < 3'))",入场时：消灭自身所处列上的当前攻击小于3的敌方实体,1,,
+repeater,双发射手,entity,3,2,3,0,grow,rare,double_strike,pea,,双重打击,1,,
+puff_shroom,小喷菇,entity,0,1,1,0,bloom,rare,team_up,mushroom,,组队,1,,
+scaredy_shroom,胆小菇,entity,2,2,1,0,bloom,rare,team_up,mushroom,"when enter(slot == 1): for_each(entities_matching(entities_in_column(0, 0, 'ally'), 'slot == 0')) as a: buff_stats(self, 2, 0)",组队 入场时：若自身所处列存在其他友方实体，且该友方实体处于自身的前方，则自身获得持久的2攻击力,1,,
+fume_shroom,大喷菇,entity,3,2,3,0,solar,rare,strikethrough,mushroom,"when enter: summon('puff_shroom', 0)",穿透 入场时：在自身所处列召唤一个种类为 小喷菇 的实体,1,,
+grave_buster,暮碑吞噬者,entity,3,2,2,0,guardian,rare,,root,"when enter: for_each(entities_in_column(0, 0, 'enemy')) as e: if has_buff('buried', e): destroy(e); when die(side == 'enemy' and has_buff('buried', event)): add_random_cards_to_deck(hero, 2, 'name == ""silver_coin"" and deck_includable == false')",入场时:摧毁与自身同一列的全部具备埋入墓碑buff的敌方实体；当场上有敌方实体被消灭时，若其具备埋入墓碑buff，则创造2张种类为银币的卡牌并随机洗入牌组,1,,
+hypno_shroom,魅惑菇,entity,4,0,1,0,neutral,rare,,mushroom,"when die: summon('hypno_shroom_token', 0)",自身死亡时：在自身原本所处的位置召唤种类为 魅惑菇令牌 的实体,0,,
+hypno_shroom_token,魅惑菇令牌,entity,4,0,4,0,neutral,rare,,mushroom,"when enter:
     if is_entity(front_enemy()) and not (has_tribe('gargantuar', front_enemy()) or has_tribe('vehicle', front_enemy())):
         set_attack(self, attack(front_enemy()))
         destroy(front_enemy())
     elif is_entity(front_enemy()) and (has_tribe('gargantuar', front_enemy()) or has_tribe('vehicle', front_enemy())):
-        buff_stats(front_enemy(), -2, -2)","","0","",""
-"ice_shroom","寒冰菇","spell","5","0","0","0","smarty","rare","","mushroom,frozen","apply_buff(all_enemies, 'frozen'); draw_cards(1)","","1","",""
-"doom_shroom","毁灭菇","spell","6","0","0","0","guardian","rare","","mushroom","destroy(entities_matching(all_entities, 'attack > 4')); add_random_cards_to_hand(hero, 1, 'cost > 2 and tribe == ""mushroom""', -1)","","1","",""
-"lily_pad","睡莲","entity","1","0","1","0","smarty","rare","","leaf","base(); when mounted: buff_stats(mounted, 0, 1); when mounted: add_random_cards_to_hand(hero, 1, 'tribe == ""leaf""')","","1","",""
-"squash","倭瓜","spell","5","0","0","0","solar","rare","","squash","choose(1, 'enemy_entities'); destroy(chosen)","","1","",""
-"threepeater","三线射手","entity","5","1","6","0","smarty","rare","triple_strike","pea","","","1","",""
-"tangle_kelp","缠绕水草","spell","3","0","0","0","smarty","rare","","monster,root","choose(1, 'enemy_entities'); if environment_kind(chosen) == 'default' or environment_kind(chosen) == 'highground': buff_stats(chosen, -2, -2); if not (environment_kind(chosen) == 'default' or environment_kind(chosen) == 'highground'): buff_stats(chosen, -6, -6)","","1","",""
-"jalapeno","火爆辣椒","spell","3","0","0","0","grow","rare","","vegetable","choose_column(); deal_damage(entities_in_column(0, 0, 'enemy'), 4); clear_environment(0)","","1","",""
-"spikeweed","地刺","entity","2","2","2","0","guardian","rare","team_up","root","when damaged(damage_source_is_entity): if has_tribe('vehicle', damage_source) or has_tribe('barrel', damage_source): destroy(damage_source); when enter: if environment_kind() == 'spikeweed_zone': buff_stats(self, 0, 2)","","1","",""
-"torchwood","火炬树桩","entity","1","0","2","0","grow","rare","team_up","tree","aura_buff('ally', '', 0, 0, true, 'tribe == ""pea"" and slot == 1', 2, 0, 0); aura_buff('ally', '', 0, 0, true, 'not tribe == ""pea"" and slot == 1', 1, 0, 0)","","1","",""
-"tall_nut","高坚果","entity","3","0","9","0","guardian","rare","team_up","nut","when turn_end: heal(entities_matching(all_allies, 'tribe == ""nut""'), 1)","","1","",""
-"sea_shroom","海蘑菇","entity","1","2","1","0","guardian","rare","amphibious","mushroom","when enter: if environment_kind() == 'water': buff_stats(self, 1, 1)","","1","",""
-"plantern","路灯花","entity","4","4","4","0","guardian","rare","amphibious","tree,root","when enter: if environment_owner() != 'neutral': buff_stats(self, 1, 1); when enter: if environment_owner() != 'neutral': give_keyword(self, 'bullseye', 0)","","1","",""
-"cactus","仙人掌","entity","2","2","3","0","guardian","rare","bullseye","cactus,flower","when damaged: damage_column(1)","","1","",""
-"blover","三叶草","spell","5","0","0","0","smarty","rare","","leaf","apply_buff(entities_matching(all_entities, 'attack < 3'), 'bounce')","","1","",""
-"split_pea","裂荚豌豆","entity","2","4","2","0","grow","rare","mole:1","pea","","","1","",""
-"starfruit","杨桃","entity","5","1","3","0","smarty","rare","wide_strike","fruit","","","1","",""
-"pumpkin","南瓜壳","entity","3","2","4","1","guardian","rare","","melon","base(); when mounted: buff_stats(mounted, 2, 4)","","1","",""
-"magnet_shroom","磁力菇","entity","4","2","4","0","guardian","rare","","mushroom","aura_buff('enemy', '', -4, 4, false, '', 0, 0, -1)","","1","",""
-"cabbage_pult","卷心菜投手","entity","2","2","2","0","grow","rare","","vegetable,leaf","when enter: if environment_kind() == 'highground': buff_stats(self, 1, 2)","","1","",""
-"flower_pot","花盆","entity","1","0","2","0","grow","rare","","planter","base(); when mounted: buff_stats(mounted, 0, 2); when mounted: draw_cards(1)","","1","",""
-"kernel_pult","玉米投手","entity","1","1","1","0","solar","rare","team_up","vegetable,corn","when enter:
+        buff_stats(front_enemy(), -2, -2)",入场时：若自身所处列存在敌方实体，且靠前的敌方实体不具备 巨尸 或 载具 流派，则将自身的攻击力基础值变为靠前的敌方实体的当前攻击力，然后消灭自身所处列靠前的敌方实体，若自身所处列存在敌方实体，且靠前的敌方实体具备 巨尸 或 载具 流派后，则对靠前的敌方实体施加 攻击力-2，生命值-2 的持久减益；,0,,
+ice_shroom,寒冰菇,spell,5,0,0,0,smarty,rare,,"mushroom,frozen","for_each(all_enemies) as e: apply_buff(e, 'frozen'); draw_cards(1)",对所有的敌方实体施加冰冻debuff；抽一张牌,1,,
+doom_shroom,毁灭菇,spell,6,0,0,0,guardian,rare,,mushroom,"destroy(entities_matching(all_entities, 'attack > 4')); add_random_cards_to_hand(hero, 1, 'cost > 2 and tribe == ""mushroom""', -1)",消灭场上所有当前攻击大于4的我方与敌方单位；创造一张符合（费用大于2，流派包含 蘑菇）条件的随机牌塞入手牌，且该牌具有费用-1的持久增益,1,,
+lily_pad,睡莲,entity,1,0,1,0,smarty,rare,amphibious,leaf,"base(); when mounted: buff_stats(mounted, 0, 1); when mounted: add_random_cards_to_hand(hero, 1, 'tribe == ""leaf""')",底座：放置在该底座上的实体获得生命值+1的持久增益，创造一张符合（流派包含 绿叶）条件的随机牌塞入手牌,1,,
+squash,倭瓜,spell,5,0,0,0,solar,rare,,squash,"choose(1, 'enemy_entities'); destroy(chosen)",选择一个敌方实体：将其消灭,1,,
+threepeater,三线射手,entity,5,1,6,0,smarty,rare,triple_strike,pea,,三连打,1,,
+tangle_kelp,缠绕水草,spell,3,0,0,0,smarty,rare,,"monster,root","choose(1, 'enemy_entities'); if environment_kind(chosen) == 'default' or environment_kind(chosen) == 'highground': buff_stats(chosen, -2, -2); if not (environment_kind(chosen) == 'default' or environment_kind(chosen) == 'highground'): buff_stats(chosen, -6, -6)",选择一个敌方实体：若该敌方实体所处列的环境为 默认 或 高地，则该敌方实体获得攻击力-2，生命值-2的持久减益，else，则该敌方实体获得攻击力-6，生命值-6的持久减益,1,,
+jalapeno,火爆辣椒,spell,3,0,0,0,grow,rare,,vegetable,"choose_column(); deal_damage(entities_in_column(0, 0, 'enemy'), 4); clear_environment(0)",选择一列打出：对该列的所有敌方实体造成4点伤害，并将该列环境清回中立默认环境,1,,
+spikeweed,地刺,entity,2,2,2,0,guardian,rare,team_up,root,"when damaged(damage_source_is_entity): if has_tribe('vehicle', damage_source) or has_tribe('barrel', damage_source): destroy(damage_source); when enter: if environment_kind() == 'spikeweed_zone': buff_stats(self, 0, 2)",组队 受到伤害时：若伤害来源为实体，且该实体包含 载具 或 木桶 流派，则消灭该实体；入场时：若自身所处列的环境的种类为 地刺防区 则获得生命值+2的持久增益 ,1,,
+torchwood,火炬树桩,entity,1,0,2,0,grow,rare,team_up,tree,"aura_buff('ally', '', 0, 0, true, 'tribe == ""pea"" and slot == 1', 2, 0, 0); aura_buff('ally', '', 0, 0, true, 'not tribe == ""pea"" and slot == 1', 1, 0, 0)",组队 当自身后方存在友方实体时，若该友方实体具备 豌豆 流派，则该友方实体获得攻击力+2 的来自自身的光环buff，else，该该友方实体获得攻击力+1 的来自自身的光环buff,1,,
+tall_nut,高坚果,entity,3,0,9,0,guardian,rare,team_up,nut,"when turn_end: heal(entities_matching(all_allies, 'tribe == ""nut""'), 1)",组队 回合结束时：所有具备 坚果 流派的友方实体，治疗1点,1,,
+sea_shroom,海蘑菇,entity,1,2,1,0,guardian,rare,amphibious,mushroom,"when enter: if environment_kind() == 'water': buff_stats(self, 1, 1)",两栖 入场时：若自身所在列的环境种类为 水池，则自身获得攻击力+1，生命值+1的持久增益,1,,
+plantern,路灯花,entity,4,4,4,0,guardian,rare,amphibious,"tree,root","when enter: if environment_owner() != 'neutral': buff_stats(self, 1, 1); when enter: if environment_owner() != 'neutral': give_keyword(self, 'bullseye', 0)",两栖 入场时：若自身所在列的环境所属阵营不为 中立，则自身获得攻击力+1，生命值+1，以及必中词缀的持久增益,1,,
+cactus,仙人掌,entity,2,2,3,0,guardian,rare,bullseye,"cactus,flower",when damaged: damage_column(1),必中 受到伤害时：对自身所处列靠前的敌方实体造成1点伤害,1,,
+blover,三叶草,spell,5,0,0,0,smarty,rare,,leaf,"for_each(entities_matching(all_entities, 'attack < 3')) as e: apply_buff(e, 'bounce')",对场上所有当前攻击力小于3的我方与敌方实体施加 弹回,1,,
+split_pea,裂荚豌豆,entity,2,4,2,0,grow,rare,mole:1,pea,,内鬼1,1,,
+starfruit,杨桃,entity,5,1,3,0,smarty,rare,wide_strike,fruit,,广域打击,1,,
+pumpkin,南瓜壳,entity,3,2,4,1,guardian,rare,,melon,"base(); when mounted: buff_stats(mounted, 2, 4)",底座：放置在该底座上的实体获得攻击力+2，生命值+4的持久增益,1,,
+magnet_shroom,磁力菇,entity,4,2,4,0,guardian,rare,,mushroom,"aura_buff('enemy', '', -4, 4, false, '', 0, 0, -1)",光环效果：为所有敌方实体施加 防御力-1 的减益,1,,
+cabbage_pult,卷心菜投手,entity,2,2,2,0,grow,rare,,"vegetable,leaf","when enter: if environment_kind() == 'highground': buff_stats(self, 1, 2)",入场时：若自身所处列的环境的种类为 高地，则自身获得攻击力+1，生命值+2的持久增益,1,,
+flower_pot,花盆,entity,1,0,2,0,grow,rare,,planter,"base(); when mounted: buff_stats(mounted, 0, 2); when mounted: draw_cards(1)",底座：放置在该底座上的实体获得生命值+2的持久增益，抽一张牌,1,,
+kernel_pult,玉米投手,entity,1,1,1,0,solar,rare,team_up,"vegetable,corn","when enter:
     choose(1, 'enemy_entities')
     if environment_kind() == 'highground':
-        buff_stats(chosen, -1, -1)","","1","",""
-"coffee_bean","咖啡豆","spell","2","0","0","0","bloom","rare","","bean","for_each(all_allies) as e: if has_tribe('mushroom', e): buff_stats(e, 2, 0); for_each(all_allies) as e: if not has_tribe('mushroom', e): buff_stats(e, 1, 0)","","1","",""
-"garlic","大蒜","entity","1","1","5","0","guardian","rare","","root","when damaged:
+        buff_stats(chosen, -1, -1)",组队 入场时：若自身所处列的环境的种类为 高地，则选择一个敌方实体，对其施加攻击力-1，生命值-1的持久减益,1,,
+coffee_bean,咖啡豆,spell,2,0,0,0,bloom,rare,,bean,"for_each(all_allies) as e: if has_tribe('mushroom', e): buff_stats(e, 2, 0); for_each(all_allies) as e: if not has_tribe('mushroom', e): buff_stats(e, 1, 0)",对场上的所有我方实体执行以下效果，若该实体包含 蘑菇 流派，则该实体获得攻击力+2的持久增益，else，则该实体获得攻击力+1的持久增益,1,,
+garlic,大蒜,entity,1,1,5,0,guardian,rare,,root,"when damaged:
     if damage_source_is_entity:
         if has_tribe('vampire', damage_source):
             destroy(damage_source)
         else:
-            move_entity_by(damage_source, -1)","","1","",""
-"umbrella_leaf","伞叶","entity","1","0","2","0","grow","rare","","leaf,flower","aura_buff('ally', 'spell_immune', -1, 1, true)","","1","",""
-"marigold","金盏花","entity","3","1","4","0","solar","rare","","flower","when turn_start: add_random_cards_to_hand(hero, 1, 'tribe == ""coin""')","","1","",""
-"melon_pult","西瓜投手","entity","4","3","5","0","smarty","rare","overshoot:2","fruit,melon","","","1","",""
-"gatling_pea","机枪豌豆","entity","5","5","4","0","grow","rare","double_strike","pea","evolve('tribe == ""pea""'); when evolved: force_attack(self)","","1","",""
-"twin_sunflower","双子向日葵","entity","2","0","2","0","solar","rare","","flower","when turn_start: gain_energy(2)","","1","",""
-"gloom_shroom","忧郁菇","entity","5","5","4","0","bloom","rare","bullseye","mushroom","evolve('tribe == ""mushroom""'); when evolved: deal_damage(entities_in_column(-1, 1, 'enemy'), 3)","","1","",""
-"cattail","猫尾草","entity","3","3","2","0","smarty","rare","amphibious","animal","when enter: deal_damage(lowest(enemy_entities, 'health'), 1)","","1","",""
-"winter_melon","冰西瓜","entity","6","4","6","0","smarty","rare","overshoot:2,frost","fruit,melon,frozen","when enter: apply_buff(random_enemy, 'frozen')","","1","",""
-"gold_magnet","吸金磁","entity","5","2","5","1","guardian","rare","","mushroom","when enter: add_random_cards_to_deck(hero, 3, 'name == ""diamond"" and deck_includable == false'); aura_buff('enemy', '', -4, 4, false, '', 0, 0, -2); when die: draw_matching_cards(hero, 2, 'tribe == ""coin""'); evolve('cost >= 0'); when evolved: buff_stats(self, 4, 0); when evolved: give_keyword(self, 'bullseye', 0)","","1","",""
-"spikerock","钢地刺","entity","5","4","4","1","guardian","rare","","root","when damaged(damage_source_is_entity): if has_tribe('vehicle', damage_source) or has_tribe('barrel', damage_source): destroy(damage_source); when enter: if environment_kind() == 'spikeweed_zone': buff_stats(self, 2, 2)","","1","",""
-"cob_cannon","玉米加农炮","entity","5","4","5","0","solar","rare","","vegetable,corn","when enter: buff_stats(entities_in_column(-1, 1, 'all'), -1, 0); evolve('keyword == ""team_up""'); when evolved:
+            move_entity_by(damage_source, -1)",受到伤害时：若伤害来源为实体：若该实体包含 吸血鬼 流派，则消灭该实体，else ，尝试使该实体往左移动一列,1,,
+umbrella_leaf,伞叶,entity,1,0,2,0,grow,rare,,"leaf,flower","aura_buff('ally', 'spell_immune', -1, 1, true)",光环效果：为自身列与相邻两列的所有我方实体（除自身以外）提供 临时锦囊免疫 buff ,1,,
+marigold,金盏花,entity,3,1,4,0,solar,rare,,flower,"when turn_start: add_random_cards_to_hand(hero, 1, 'tribe == ""coin""')",回合开始时：创造一张符合（流派包含 金币）条件的随机牌塞入手牌,1,,
+melon_pult,西瓜投手,entity,4,3,5,0,smarty,rare,overshoot:2,"fruit,melon",,溅射2,1,,
+gatling_pea,机枪豌豆,entity,5,5,4,0,grow,rare,double_strike,pea,"evolve('tribe == ""pea""'); when evolved: force_attack(self)",双重攻击  进化：若原本的友方实体具备 豌豆 流派，则自身额外攻击一次,1,,
+twin_sunflower,双子向日葵,entity,2,0,2,0,solar,rare,,flower,when turn_start: gain_energy(2),回合开始：获得2点费用,1,,
+gloom_shroom,忧郁菇,entity,5,5,4,0,bloom,rare,bullseye,mushroom,"evolve('tribe == ""mushroom""'); when evolved: deal_damage(entities_in_column(-1, 1, 'enemy'), 3)",必中 进化：若原本的友方实体具备 蘑菇 流派，则对自身所处列和相邻两列的所有敌方实体造成3点伤害,1,,
+cattail,猫尾草,entity,3,3,2,0,smarty,rare,amphibious,animal,"when enter: deal_damage(lowest(enemy_entities, 'health'), 1)",两栖 入场时：对当前血量最低的敌方实体造成1点伤害,1,,
+winter_melon,冰西瓜,entity,6,4,6,0,smarty,rare,"overshoot:2,frost","fruit,melon,frozen","when enter: apply_buff(random_enemy, 'frozen')",溅射2 冰冻打击 入场时：对一个随机敌方实体施加 冰冻 debuff,1,,
+gold_magnet,吸金磁,entity,5,2,5,1,guardian,rare,,mushroom,"when enter: add_random_cards_to_deck(hero, 3, 'name == ""diamond"" and deck_includable == false'); aura_buff('enemy', '', -4, 4, false, '', 0, 0, -2); when die: draw_matching_cards(hero, 2, 'tribe == ""coin""'); evolve('cost >= 0'); when evolved: buff_stats(self, 4, 0); when evolved: give_keyword(self, 'bullseye', 0)",入场时：创造3张种类为钻石的卡牌随机塞入牌组中；光环效果：为所有敌方实体施加 防御力-2 的减益；自身死亡时：尝试从牌组中抽取2张符合（流派包含 金币）条件的牌到手牌；进化：若原本的友方实体费用大于-1：自身获得4点攻击力和添加必中词缀的持久增益,1,,
+spikerock,钢地刺,entity,5,4,4,1,guardian,rare,,root,"when damaged(damage_source_is_entity): if has_tribe('vehicle', damage_source) or has_tribe('barrel', damage_source): destroy(damage_source); when enter: if environment_kind() == 'spikeweed_zone': buff_stats(self, 2, 2)",受到伤害时：若伤害来源为实体，且该实体包含 载具 或 木桶 流派，则消灭该实体；入场时：若自身所处列的环境的种类为 地刺防区 则获得攻击力+2，生命值+2的持久增益 ,1,,
+cob_cannon,玉米加农炮,entity,5,4,5,0,solar,rare,,"vegetable,corn","when enter: buff_stats(entities_in_column(-1, 1, 'all'), -1, 0); evolve('keyword == ""team_up""'); when evolved:
     choose(1, 'enemy_entities')
-    destroy(chosen)","","1","",""
-"imitater","模仿者","entity","4","0","2","0","bloom","rare","","root","when enter(side == 'ally'): transform_into(self, event)","","1","",""
-"giant_sunflower","巨大向日葵","entity","3","3","3","0","solar","rare","","flower","when turn_start: gain_energy(1); when spell_phase_start(phase_side == 'enemy'): for_each(entities_matching(all_allies, 'tribe == ""flower""')) as a: buff_stats(self, 1, 1)","","1","",""
-"explode_o_nut","爆炸坚果","entity","3","2","4","0","bloom","rare","","nut","when damaged: damage_column(1); when die: deal_damage(entities_in_column(-1, 1, 'enemy'), 1)","","1","",""
-"giant_wall_nut","巨大坚果","spell","6","0","0","0","guardian","rare","","nut","choose_column(); damage_column(6); add_random_cards_to_hand(hero, 1, 'tribe == ""nut""')","","1","",""
-"seedling","幼苗","spell","4","0","0","0","smarty","rare","","seed","add_random_cards_to_hand(hero, 3, '(class == ""solar"" or class == ""smarty"" or class == ""bloom"" or class == ""grow"" or class == ""guardian"")', -1)","","1","",""
-"silver_coin","银币","spell","3","0","0","0","neutral","rare","","coin","draw_cards(2)","","0","",""
-"gold_coin","金币","spell","3","0","0","0","solar","rare","","coin","add_random_cards_to_deck(hero, 2, 'name == ""silver_coin"" and deck_includable == false'); draw_cards(1)","","1","",""
-"diamond","钻石","spell","2","0","0","0","neutral","rare","","coin","reduce_hand_costs('ally', 'kind == ""spell""', -1); add_random_cards_to_deck(hero, 1, 'name == ""silver_coin"" and deck_includable == false')","","0","",""
-"umbrella_flower","伞花","entity","2","0","3","0","smarty","rare","team_up","leaf,flower","when spell_phase_start(phase_side == 'enemy'): add_marker('中止抽牌', 1); when spell_phase_start(phase_side == 'enemy'): add_marker('中止抽牌', 1, enemy_hero)","","1","",""
-"basketball","篮球","spell","1","0","0","0","neutral","rare","","basketball","buff_stats(random_ally, 0, 1)","","0","",""
-"party_coffee","狂欢咖啡","spell","6","0","0","0","grow","rare","","bean","choose(1, 'all_allies'); buff_stats(chosen, 2, 2); force_attack(chosen); force_attack(chosen)","","1","",""
-"hammer","锤子","spell","3","0","0","0","solar","rare","","hammer","choose(1, 'enemy_entities'); if attack(chosen) < 3: destroy(chosen)","","1","",""
-"fertilizer_pack","肥料包","spell","3","0","0","0","grow","rare","","garden","choose(1, 'all_allies'); buff_stats(chosen, 3, 3)","","1","",""
-"over_fertilizer","过量肥料","spell","4","0","0","0","grow","rare","","garden","choose(1, 'all_allies'); temp_buff(chosen, 3, 0, 0); force_attack(chosen)","","1","",""
-"rake","钉耙","spell","2","0","0","0","bloom","rare","","garden","choose(1, 'enemy_hero_or_entities'); deal_damage(chosen, 3)","","1","",""
-"music_box","音乐盒","spell","3","0","0","0","grow","rare","","garden","buff_stats(all_allies, 2, 2)","","1","",""
-"nutrient_solution","营养液","spell","3","0","0","0","solar","rare","","garden","choose(1, 'all_allies_and_hero'); if is_entity(chosen): heal(chosen, 3); if not is_entity(chosen): gain_max_health(chosen, 3); if not is_entity(chosen): heal(chosen, 3)","","1","",""
-"watering_can","水壶","spell","3","0","0","0","solar","rare","","garden","heal(all_allies, 2); heal(hero, 2)","","1","",""
-"green_glove","绿手套","spell","2","0","0","0","guardian","rare","","garden","choose(1, 'all_allies'); move_entity(chosen); draw_cards(1)","","1","",""
-"wheelbarrow","小推车","spell","4","0","0","0","solar","rare","","garden","choose(1, 'enemy_entities'); if column_abs(chosen) >= 2 and column_abs(chosen) <= 4: destroy(chosen)","","1","",""
-"snail","蜗牛","spell","2","0","0","0","guardian","rare","","garden","choose(1, 'all_allies'); buff_stats(chosen, 0, 3); draw_cards(1)","","1","",""
-"nursery_suite","培育套间","spell","4","0","0","0","smarty","rare","","garden","add_random_cards_to_hand(hero, 2, 'tribe == ""garden""', -1)","","1","",""
-"flower_bloom","花朵盛放","spell","3","0","0","0","solar","rare","","flower","add_random_cards_to_hand(hero, 2, 'tribe == ""flower""')","","1","",""
-"seed_packet","种子包","spell","3","0","0","0","grow","rare","","seed,garden","add_random_cards_to_hand(hero, 3, '(class == ""solar"" or class == ""smarty"" or class == ""bloom"" or class == ""grow"" or class == ""guardian"") and kind == ""entity""')","","1","",""
-"spore_cultivation","孢子培育","spell","2","0","0","0","bloom","rare","","mushroom","add_random_cards_to_hand(hero, 2, 'tribe == ""mushroom""')","","1","",""
-"harvest","收获","spell","4","0","0","0","smarty","rare","","fruit","add_random_cards_to_hand(hero, 2, 'tribe == ""fruit""', -1)","","1","",""
-"bloom","绽放","spell","2","0","0","0","solar","rare","","garden,flower","choose(1, 'all_allies'); buff_stats(chosen, 1, 1); give_keyword(chosen, 'strikethrough', 0); draw_matching_cards(hero, 1, 'kind == ""spell""')","","1","",""
-"spikeweed_zone","地刺防区","environment","2","0","0","0","guardian","rare","","root","when combat_phase_start: deal_damage(entities_in_column(0, 0, 'enemy'), 2)","","1","",""
+    destroy(chosen)",入场时：对自身所在列和相邻两列的所有实体施加 攻击力-1 的持久减益；进化：若原本的友方实体具备 组队 词缀，选择一个敌方实体，将其消灭,1,,
+imitater,模仿者,entity,4,0,2,0,bloom,rare,,root,"when enter(side == 'ally'): transform_into(self, event)",友方实体入场时：自身变形为种类与该友方实体的种类一致的实体,1,,
+giant_sunflower,巨大向日葵,entity,3,3,3,0,solar,rare,,flower,"when turn_start: gain_energy(1); when spell_phase_start(phase_side == 'enemy'): for_each(entities_matching(all_allies, 'tribe == ""flower""')) as a: buff_stats(self, 1, 1)",回合开始：获得1点费用；Z 方锦囊与环境阶段开始时：获得等同于场上友方实体内包含 花朵 流派的实体数量的攻击力与生命值持久增益,1,,
+explode_o_nut,爆炸坚果,entity,3,2,4,0,bloom,rare,,nut,"when damaged: damage_column(1); when die: deal_damage(entities_in_column(-1, 1, 'enemy'), 1)",受到伤害时：对自身所处列靠前的敌方实体造成1点伤害；自身死亡时：对自身所处列和相邻两列分别打出1点伤害,1,,
+giant_wall_nut,巨大坚果,spell,6,0,0,0,guardian,rare,,nut,"choose_column(); damage_column(6); add_random_cards_to_hand(hero, 1, 'tribe == ""nut""')",选择一列打出：对该列造成6点伤害，创造一张符合（流派包含 坚果）的随机牌到手牌中,1,,
+seedling,幼苗,spell,4,0,0,0,smarty,rare,,seed,"add_random_cards_to_hand(hero, 3, '(class == ""solar"" or class == ""smarty"" or class == ""bloom"" or class == ""grow"" or class == ""guardian"")', -1)",创造三张符合 （流派为 solar 或 smarty 或 bloom 或 grow 或 guardian ）条件的随机卡牌到手牌中，且这些牌均获得 费用-1持久增益,1,,
+silver_coin,银币,spell,3,0,0,0,neutral,rare,,coin,draw_cards(2),抽2张牌,0,,
+gold_coin,金币,spell,3,0,0,0,solar,rare,,coin,"add_random_cards_to_deck(hero, 2, 'name == ""silver_coin"" and deck_includable == false'); draw_cards(1)",创造两张种类为银币的牌随机塞入牌组，抽一张牌,1,,
+diamond,钻石,spell,2,0,0,0,neutral,rare,,coin,"reduce_hand_costs('ally', 'kind == ""spell""', -1); add_random_cards_to_deck(hero, 1, 'name == ""silver_coin"" and deck_includable == false')",对我方手牌内所有的锦囊牌施加 费用-1 的持久增益，创造一张种类为银币的牌随机塞入牌组,0,,
+umbrella_flower,伞花,entity,2,0,3,0,smarty,rare,team_up,"leaf,flower","when spell_phase_start(phase_side == 'enemy'): add_marker('中止抽牌', 1); when spell_phase_start(phase_side == 'enemy'): add_marker('中止抽牌', 1, enemy_hero)",组队 Z 方锦囊与环境阶段开始时：为我方英雄和敌方英雄添加标志物 “中止抽牌”,1,,
+basketball,篮球,spell,1,0,0,0,neutral,rare,,basketball,"buff_stats(random_ally, 0, 1)",一个随机的我方实体获得 生命值+1 的持久增益,0,,
+party_coffee,狂欢咖啡,spell,6,0,0,0,grow,rare,,bean,"choose(1, 'all_allies'); buff_stats(chosen, 2, 2); force_attack(chosen); force_attack(chosen)",选择一个我方实体打出：该实体获得攻击力+2，生命值+2的持久增益，然后该实体额外攻击两次,1,,
+hammer,锤子,spell,3,0,0,0,solar,rare,,hammer,"choose(1, 'enemy_entities'); if attack(chosen) < 3: destroy(chosen)",选择一个敌方实体打出：若该实体当前攻击力小于3，将其消灭,1,,
+fertilizer_pack,肥料包,spell,3,0,0,0,grow,rare,,garden,"choose(1, 'all_allies'); buff_stats(chosen, 3, 3)",选择一个我方实体打出：该实体获得攻击力+3，生命值+3的持久增益,1,,
+over_fertilizer,过量肥料,spell,4,0,0,0,grow,rare,,garden,"choose(1, 'all_allies'); temp_buff(chosen, 3, 0, 0); force_attack(chosen)",选择一个我方实体打出：该实体获得攻击力+3的临时增益，然后该实体额外攻击一次,1,,
+rake,钉耙,spell,2,0,0,0,bloom,rare,,garden,"choose(1, 'enemy_hero_or_entities'); deal_damage(chosen, 3)",选择一个敌方实体或敌方英雄打出：对目标造成3点伤害,1,,
+music_box,音乐盒,spell,3,0,0,0,grow,rare,,garden,"buff_stats(all_allies, 2, 2)",所有我方实体获得 攻击力+2，生命值+2 的持久增益,1,,
+nutrient_solution,营养液,spell,3,0,0,0,solar,rare,,garden,"choose(1, 'all_allies_and_hero'); if is_entity(chosen): heal(chosen, 3); if not is_entity(chosen): gain_max_health(chosen, 3); if not is_entity(chosen): heal(chosen, 3)",选择一个我方实体或我方英雄打出：若目标为英雄，则目标获得3点生命值上限，治疗3点，else，治疗目标3点,1,,
+watering_can,水壶,spell,3,0,0,0,solar,rare,,garden,"heal(all_allies, 2); heal(hero, 2)",所有我方实体治疗2点，我方英雄治疗2点,1,,
+green_glove,绿手套,spell,2,0,0,0,guardian,rare,,garden,"choose(1, 'all_allies'); move_entity(chosen); draw_cards(1)",选择一个我方实体打出：移动该实体到选中的位置，然后抽一张牌,1,,
+wheelbarrow,小推车,spell,4,0,0,0,solar,rare,,garden,"choose(1, 'enemy_entities'); if column_abs(chosen) >= 2 and column_abs(chosen) <= 4: destroy(chosen)",选择一个敌方实体打出：若目标所处列为2或3或4列，将其消灭,1,,
+snail,蜗牛,spell,2,0,0,0,guardian,rare,,garden,"choose(1, 'all_allies'); buff_stats(chosen, 0, 3); draw_cards(1)",选择一个我方实体打出：该实体获得生命值+3持久增益，然后抽一张牌,1,,
+nursery_suite,培育套间,spell,4,0,0,0,smarty,rare,,garden,"add_random_cards_to_hand(hero, 2, 'tribe == ""garden""', -1)",创造两张符合 （流派包含 花园）的随机牌加入手牌，且这些牌均获得费用-1的持久增益,1,,
+flower_bloom,花朵盛放,spell,3,0,0,0,solar,rare,,flower,"add_random_cards_to_hand(hero, 2, 'tribe == ""flower""')",创造两张符合 （流派包含 花朵）的随机牌加入手牌,1,,
+seed_packet,种子包,spell,3,0,0,0,grow,rare,,"seed,garden","add_random_cards_to_hand(hero, 3, '(class == ""solar"" or class == ""smarty"" or class == ""bloom"" or class == ""grow"" or class == ""guardian"") and kind == ""entity""')",创造三张符合 （流派为 solar 或 smarty 或 bloom 或 grow 或 guardian 且 种类为 实体）条件的随机卡牌到手牌中,1,,
+spore_cultivation,孢子培育,spell,2,0,0,0,bloom,rare,,mushroom,"add_random_cards_to_hand(hero, 2, 'tribe == ""mushroom""')",创造两张符合 （流派包含 蘑菇）的随机牌加入手牌,1,,
+harvest,收获,spell,4,0,0,0,smarty,rare,,fruit,"add_random_cards_to_hand(hero, 2, 'tribe == ""fruit""', -1)",创造两张符合 （流派包含 水果）的随机牌加入手牌，且这些牌均获得费用-1的持久增益,1,,
+bloom,绽放,spell,2,0,0,0,solar,rare,,"garden,flower","choose(1, 'all_allies'); buff_stats(chosen, 1, 1); give_keyword(chosen, 'strikethrough', 0); draw_matching_cards(hero, 1, 'kind == ""spell""')",选择一个我方实体打出：该实体获得攻击力+1，生命值+1，添加穿透词缀的持久增益，然后尝试从牌组抽取一张符合（种类为 锦囊）的牌到手牌,1,,
+spikeweed_zone,地刺防区,environment,2,0,0,0,guardian,rare,,root,"when combat_phase_start: deal_damage(entities_in_column(0, 0, 'enemy'), 2)",战斗回合阶段开始时：对本列的所有敌方实体造成2点伤害,1,,

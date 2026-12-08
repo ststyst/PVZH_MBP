@@ -88,13 +88,13 @@ Buff/Debuff（只存在于实体上，不是卡牌词缀）见 `scripts/data/car
 ```text
 evolve("name == 'gnoll'")
 when evolved:
-    ...
+	...
 ```
 
 ```text
 base()
 when mounted:
-    ...
+	...
 ```
 
 `evolve` / `base` 出现在锦囊或环境牌上会导致 CSV 编译失败；它们只影响“打出到已有友方实体位置”，移动仍遵循普通组队与位置规则。
@@ -129,9 +129,9 @@ CSV 的 `keywords` 列支持 `id:数值`，一张牌可以同时有多个词缀�
 
 ```gdscript
 "first_strike": {
-    "label": "先攻",
-    "value": true,
-    "allowed_kinds": ["entity"],
+	"label": "先攻",
+	"value": true,
+	"allowed_kinds": ["entity"],
 }
 ```
 
@@ -162,7 +162,7 @@ when enter: gain_energy(2)
 
 # 实体：其他敌方实体（攻击力 > 3）入场时抽 1 张
 when enter(side == 'enemy' and attack > 3):
-    draw_cards(1)
+	draw_cards(1)
 
 # 实体：亡语治疗英雄
 when die: heal(hero, 3)
@@ -209,7 +209,7 @@ green_knight,绿影骑士,p,"solar,guardian","fireball,armor_up"
 - 待编译目录：`user://card_packs/import/`（放 `config.csv` / `cards.csv`）。
 - 调用 `DeveloperTools.compile_card_set()`（源码目录可指定）：
   - 校验全局配置、职业/稀有度/词缀/流派、数值规则（费用不能为负、实体生命 ≥1、攻/防 ≥0 等）、伪代码语法与实体/锦囊/环境语义、
-    `deck_includable` 必须为 0/1；
+	`deck_includable` 必须为 0/1；
   - 报错写入 `user://card_packs/compile_report.txt`，带行号与原因；
   - 全部通过时生成 `user://card_packs/compiled/<命名空间>.cardpack`（已编译能力程序，跳过运行时解析）。
 - 启动时若存在 `user://card_packs/compiled/official.cardpack`，`CardDatabase` 会优先读取它（更快）；
