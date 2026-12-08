@@ -138,11 +138,12 @@ func _initialize() -> void:
 	var namespace: String = "pvzh"
 	var output: String = "user://card_packs/compiled/official.cardpack"
 
-	# --script 模式不加载 autoload，这里手动读官方 config 作为基础配置（导入目录也能沿用）。
-	var base_config: CardSetConfig = CardSetConfig.new()
-	base_config.load_file("res://data/cards/official/config.csv")
-
-	var result: Dictionary = CardSetCompiler.compile_pack(source_dir, namespace, output, base_config)
+	# 官方包（pvzh）：目录里的 config.csv 就是全局配置，编译时整份替换，不需要基础配置。
+	# 只有编译**模组**目录（别的命名空间）时，才把官方配置作为 base 传进去补齐官方条目：
+	#   var base_config: CardSetConfig = CardSetConfig.new()
+	#   base_config.load_file("res://data/cards/official/config.csv")
+	#   CardSetCompiler.compile_pack(dir, "author.mod", out, base_config)
+	var result: Dictionary = CardSetCompiler.compile_pack(source_dir, namespace, output)
 	print(result.get("summary", ""))
 	for message: Variant in result.get("errors", []):
 		print("ERROR: ", message)
@@ -164,6 +165,18 @@ echo $LASTEXITCODE   # 0 = 成功
 - 产物同样是 `user://card_packs/compiled/official.cardpack`，游戏启动即可读到。
 - 编译是**纯静态校验**：语法、语义、字段范围、素材是否存在；不会执行任何卡牌能力。
 - 输出路径传空字符串时，默认路径也是 `user://card_packs/compiled/official.cardpack`（官方命名空间）。
+
+### config.csv 是「替换」还是「合并」？（2026-12-08 修正）
+
+| 编译目标 | config.csv 语义 |
+|---|---|
+| **官方包**（命名空间 `pvzh`，含“编译官方卡牌”和导入目录默认命名空间） | **整份替换**：包里的全局配置 = 目录里 `config.csv` 的原样内容。删掉/改名/改标签的条目都会真的生效。 |
+| **模组包**（其它命名空间，如 `author.mod`） | **在 `base_config` 副本上合并**：官方已有的条目保留，模组 `config.csv` 里声明的条目覆盖同名条目（标签/职业类别成员以模组为准）。 |
+
+- 以前官方包也走合并：`CardDatabase.config`（可能是旧编译包里的旧配置）被当作基础，于是你从 `config.csv` 里删掉的职业/稀有度/流派会被旧条目补回来、改过的标签不生效——表现为「改了 config.csv 却像没生效」。现在官方包不再合并。
+- **同名条目以后写的为准**（标签、职业类别成员都会更新），不再保留第一次出现的旧值。
+- 自动兜底类别 `uncategorized`（没声明归属的职业）可以被真实类别认领，不算「职业同时属于多个类别」。
+- CSV 尾部导出出来的空行（`,,,` / `,,,,`）会自动跳过，不再报「配置第 N 行缺少名称」或「英文名为空」。
 
 ---
 
@@ -199,6 +212,7 @@ echo $LASTEXITCODE   # 0 = 成功
 | `能力语法错误` | DSL 语法错，按 `docs/EffectDsl.md` 修 |
 | `能力语义错误` | 实体顶层普通语句、锦囊写了 `when`、用了 `chosen` 却没有 `choose(...)` 等 |
 | `无法写入编译包` | 目标目录不可写（权限/磁盘） |
+| `config.csv：配置第 N 行缺少名称` | 该行 `name` 为空（整行空单元格的尾部 `,,,` 已自动跳过，这里通常是行里还有别的列有值但 name 漏填） |
 
 报告返回结构（`compile_pack` / `DeveloperTools` 同）：`ok`、`summary`、`errors`、`warnings`、`card_count`、`pack_path`、`report_path`。
 

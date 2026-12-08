@@ -126,6 +126,7 @@ func battle_hero_heal_and_max(amount: int = 99) -> bool:
 
 ## 编译指定目录下的 config.csv / cards.csv。
 ## 默认目录：user://card_packs/import（玩家/开发者把 CSV 放这里）。
+## 命名空间为官方（pvzh）时 config.csv 整份替换；只有模组命名空间才在现有配置上合并。
 ## 返回 CardSetCompiler 的报告：{ ok, summary, errors, warnings, card_count, pack_path, report_path }
 func compile_card_set(
 	source_dir: String = "",
@@ -140,17 +141,22 @@ func compile_card_set(
 	var target_namespace: String = card_namespace
 	if target_namespace.is_empty():
 		target_namespace = CardDatabase.OFFICIAL_NAMESPACE
+	# 官方包不传 base_config（整份替换）；模组包才需要官方配置兜底。
+	var base_config: CardSetConfig = null
+	if target_namespace != CardDatabase.OFFICIAL_NAMESPACE:
+		base_config = CardDatabase.config
 	var result: Dictionary = CardSetCompiler.compile_pack(
 		target_dir,
 		target_namespace,
 		output_pack_path,
-		CardDatabase.config,
+		base_config,
 	)
 	test_action_done.emit("compile_card_set", str(result.get("summary", "")))
 	return result
 
 
 ## 直接编译官方 CSV（res://data/cards/official），产物写入官方编译包路径。
+## 官方目录的 config.csv 就是全局配置的唯一来源，编译时整份替换，不与当前内存配置合并。
 func compile_official_cards() -> Dictionary:
 	if not is_enabled():
 		return {"ok": false, "summary": "仅开发者存档可用。", "errors": ["仅开发者存档可用。"], "warnings": [], "card_count": 0, "pack_path": "", "report_path": ""}
@@ -158,7 +164,7 @@ func compile_official_cards() -> Dictionary:
 		CardDatabase.OFFICIAL_DIR,
 		CardDatabase.OFFICIAL_NAMESPACE,
 		CardDatabase.COMPILED_OFFICIAL_PACK,
-		CardDatabase.config,
+		null,
 	)
 	test_action_done.emit("compile_official_cards", str(result.get("summary", "")))
 	return result

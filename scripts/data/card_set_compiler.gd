@@ -36,7 +36,10 @@ const REQUIRED_COLUMNS: Array[String] = [
 
 
 ## 编译一个卡牌目录。
-## base_config 为官方全局配置（可传 CardDatabase.config），编译时在其副本上合并该目录的 config.csv。
+## base_config 为“基础全局配置”（可传 CardDatabase.config），只在编译**非官方**命名空间（模组包）时
+## 用来补齐该目录 config.csv 没有声明的条目；官方包（pvzh）自己就是全局配置的权威来源，
+## 整份 config.csv **替换**旧配置，不与 base_config 合并——否则改过的职业/稀有度/流派
+## 会被旧条目补回来，表现为“改了 config.csv 却像没生效”。
 ## 返回 { ok, summary, errors, warnings, card_count, pack_path, report_path }。
 static func compile_pack(
 	source_dir: String,
@@ -46,15 +49,22 @@ static func compile_pack(
 ) -> Dictionary:
 	var errors: Array[String] = []
 	var warnings: Array[String] = []
-	var config: CardSetConfig = base_config.copy_config() if base_config != null else CardSetConfig.new()
+	var is_official: bool = card_namespace.strip_edges() == OFFICIAL_NAMESPACE
+	# 官方包：从空白配置开始，config.csv 是什么就是什么（整份替换）。
+	# 模组包：在基础配置副本上合并，保证包里同时含官方与模组自己新增的条目。
+	var config := CardSetConfig.new()
+	if base_config != null and not is_official:
+		config = base_config.copy_config()
+	var merge_into_base: bool = base_config != null and not is_official
 	if card_namespace.strip_edges().is_empty():
 		errors.append("命名空间不能为空。")
 	# 合并该目录自己的 config.csv（如果存在）
 	var config_path: String = source_dir.path_join("config.csv")
 	if FileAccess.file_exists(config_path):
-		# 合并到 base_config 时，官方配置里已有的 class_category 不应算“重复”。
-		for problem: String in config.load_file(config_path, base_config != null):
+		for problem: String in config.load_file(config_path, merge_into_base):
 			errors.append("config.csv：%s" % problem)
+	elif is_official:
+		errors.append("缺少 config.csv：官方包必须自带完整的全局配置（稀有度/职业/流派）。")
 	elif base_config == null:
 		errors.append("缺少 config.csv（且未提供官方全局配置作为基础）。")
 	# 读取卡牌表
@@ -403,11 +413,19 @@ static func _read_csv(path: String) -> Array[PackedStringArray]:
 		var row: PackedStringArray = file.get_csv_line()
 		if row.is_empty():
 			break
-		if row.size() == 1 and row[0].strip_edges().is_empty():
+		# 整行空单元格（导出的尾部 ",,,"）跳过，不当作“英文名为空”的错误行。
+		if _is_blank_row(row):
 			continue
 		rows.append(row)
 	file.close()
 	return rows
+
+
+static func _is_blank_row(row: PackedStringArray) -> bool:
+	for cell: String in row:
+		if not cell.strip_edges().is_empty():
+			return false
+	return true
 
 
 static func _map_header(row: PackedStringArray) -> Dictionary:

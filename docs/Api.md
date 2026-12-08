@@ -263,6 +263,8 @@ ConfirmService.show_message(LoginFlow.get_developer_message(), "开发者的话"
 
 编译成功会生成 `.cardpack`（`user://card_packs/compiled/`），失败会生成
 `user://card_packs/compile_report.txt`，逐行指出 CSV 行号与问题（费用、生命、职业、词缀、流派、稀有度、伪代码语法等）。
+编译包里烤进去的全局配置：**官方命名空间（`pvzh`）整份替换**（以目录里的 `config.csv` 为准）；
+其它命名空间（模组包）才在传入的 `base_config` 副本上合并，同名条目以模组配置为准。
 
 ---
 

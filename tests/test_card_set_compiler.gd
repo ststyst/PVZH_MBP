@@ -111,7 +111,7 @@ func test_multi_ability_entity_compiles() -> void:
 
 func test_invalid_pack_reports_all_problems() -> void:
 	_make_pack("invalid", [
-		'zero_cost,零费,entity,0,1,1,0,neutral,normal,"","pea","","费用为 0。"',
+		'neg_cost,负费,entity,-1,1,1,0,neutral,normal,"","pea","","费用为负。"',
 		'dead_entity,零血,entity,1,1,0,0,neutral,normal,"","","","生命为 0。"',
 		'bad_keyword,坏词缀,entity,1,1,1,0,neutral,normal,nope,"pea","","未知词缀。"',
 		'bad_tribe,坏流派,entity,1,1,1,0,neutral,normal,"","wizard","","未知流派。"',
@@ -127,7 +127,7 @@ func test_invalid_pack_reports_all_problems() -> void:
 	assert_eq(str(result.get("pack_path", "")), "", "失败时不应生成编译包")
 	var errors: Array = result.get("errors", [])
 	var joined: String = "\n".join(errors)
-	assert_true(joined.find("费用必须为正数") != -1, "应报告费用问题：%s" % joined)
+	assert_true(joined.find("费用不能为负数") != -1, "应报告费用问题：%s" % joined)
 	assert_true(joined.find("生命值不能小于 1") != -1, "应报告实体生命问题：%s" % joined)
 	assert_true(joined.find("未知词缀") != -1, "应报告未知词缀：%s" % joined)
 	assert_true(joined.find("未知流派") != -1, "应报告未知流派：%s" % joined)
@@ -296,3 +296,125 @@ func test_deck_includable_invalid_reports_error() -> void:
 	assert_false(bool(result.get("ok", true)), "deck_includable=2 应编译失败")
 	var joined: String = "\n".join(result.get("errors", []))
 	assert_true(joined.find("必须是 0 或 1") != -1, "应报告标志位非法：%s" % joined)
+
+
+# ----- config.csv 的替换 / 合并语义 -----
+
+## 读编译包里烤进去的 config 字典（不做任何合并），用于检查“包里到底存了什么”。
+func _packed_config(pack_path: String) -> Dictionary:
+	var file: FileAccess = FileAccess.open(pack_path, FileAccess.READ)
+	if file == null:
+		return {}
+	var payload: Variant = file.get_var()
+	file.close()
+	if not payload is Dictionary:
+		return {}
+	var data: Dictionary = payload
+	var raw: Variant = data.get("config", {})
+	return raw if raw is Dictionary else {}
+
+
+func _base_config(path: String, text: String) -> CardSetConfig:
+	_write_text(path, text)
+	var config := CardSetConfig.new()
+	config.load_file(path)
+	return config
+
+
+func test_official_compile_replaces_config() -> void:
+	# 官方命名空间：目录里的 config.csv 整份替换，绝不把 base_config 的旧条目补回来。
+	var dir_path: String = TEST_ROOT.path_join("official_replace")
+	_write_text(
+		dir_path.path_join("config.csv"),
+		"type,name,label_zh,members\n"
+		+ "rarity,rare,稀有\n"
+		+ "class,neutral,中立\n"
+		+ "class_category,combat,战斗系,\"neutral\"\n"
+	)
+	_write_text(
+		dir_path.path_join("cards.csv"),
+		HEADER + 'unit,单位,entity,1,1,1,0,neutral,rare,"","","",""\n'
+	)
+	# 旧配置里有 neutral（旧标签）和只在旧配置存在的 ghost，还有官方常见的一堆条目。
+	var base: CardSetConfig = _base_config(
+		TEST_ROOT.path_join("base_for_official.csv"),
+		"type,name,label_zh,members\n"
+		+ "rarity,normal,普通\n"
+		+ "class,neutral,中立（旧）\n"
+		+ "class,ghost,幽灵\n"
+		+ "class_category,legacy,旧类别,\"ghost\"\n"
+	)
+	var pack_path: String = dir_path.path_join("official.cardpack")
+	var result: Dictionary = CardSetCompiler.compile_pack(
+		dir_path, CardSetCompiler.OFFICIAL_NAMESPACE, pack_path, base
+	)
+	assert_true(bool(result.get("ok", false)), "官方包应编译成功：%s" % [result.get("errors", [])])
+	var packed: Dictionary = _packed_config(pack_path)
+	assert_true(not packed.is_empty(), "编译包应带 config")
+	var classes: Array = packed.get("classes", [])
+	assert_eq(classes, ["neutral"], "官方包的职业表应只有 config.csv 里声明的那些")
+	assert_eq(packed.get("rarities", []), ["rare"], "官方包的稀有度表应整份替换")
+	var labels: Dictionary = packed.get("class_labels", {})
+	assert_eq(str(labels.get("neutral", "")), "中立", "改过的标签应生效，而不是保留旧标签")
+	var categories: Dictionary = packed.get("class_categories", {})
+	assert_false(categories.has("legacy"), "旧配置独有的职业类别不应被合并进官方包")
+	assert_true(categories.has("combat"), "config.csv 声明的职业类别应存在")
+	assert_eq(categories.get("combat", []), ["neutral"], "职业类别成员应来自 config.csv")
+
+
+func test_mod_compile_merges_base_config() -> void:
+	# 模组命名空间：在基础配置上合并——官方条目保留，模组自己新增/改写的以模组为准。
+	var dir_path: String = TEST_ROOT.path_join("mod_merge")
+	_write_text(
+		dir_path.path_join("config.csv"),
+		"type,name,label_zh,members\n"
+		+ "rarity,rare,稀有\n"
+		+ "class,neutral,中立\n"
+		+ "class,ghost,幽灵\n"
+		+ "class_category,combat,战斗系,\"neutral,ghost\"\n"
+		+ "class_category,solar_group,光能系（改）,\"solar\"\n"
+	)
+	_write_text(
+		dir_path.path_join("cards.csv"),
+		HEADER + 'unit,单位,entity,1,1,1,0,neutral,rare,"","","",""\n'
+	)
+	var base: CardSetConfig = _base_config(
+		TEST_ROOT.path_join("base_for_mod.csv"),
+		"type,name,label_zh,members\n"
+		+ "rarity,normal,普通\n"
+		+ "class,solar,光能\n"
+		+ "class,neutral,中立（旧）\n"
+		+ "class_category,solar_group,光能系,\"solar\"\n"
+	)
+	var pack_path: String = dir_path.path_join("mod.cardpack")
+	var result: Dictionary = CardSetCompiler.compile_pack(dir_path, "testmod", pack_path, base)
+	assert_true(bool(result.get("ok", false)), "模组包应编译成功：%s" % [result.get("errors", [])])
+	var packed: Dictionary = _packed_config(pack_path)
+	assert_true(not packed.is_empty())
+	var classes: Array = packed.get("classes", [])
+	assert_true(classes.has("solar"), "基础配置的官方职业应保留")
+	assert_true(classes.has("neutral"), "模组配置的职业应存在")
+	assert_true(classes.has("ghost"), "模组新职业应存在")
+	assert_eq(packed.get("rarities", []), ["normal", "rare"], "稀有度应为基础 + 模组")
+	var labels: Dictionary = packed.get("class_labels", {})
+	assert_eq(str(labels.get("neutral", "")), "中立", "同名条目以模组配置的标签为准")
+	var category_labels: Dictionary = packed.get("class_category_labels", {})
+	assert_eq(str(category_labels.get("solar_group", "")), "光能系（改）", "同名职业类别的标签应被模组改写")
+	var categories: Dictionary = packed.get("class_categories", {})
+	assert_eq(categories.get("combat", []), ["neutral", "ghost"])
+	assert_eq(categories.get("solar_group", []), ["solar"], "重定义的类别成员应来自模组配置")
+
+
+func test_trailing_blank_csv_rows_are_ignored() -> void:
+	# Excel/导出工具常在末尾留下 ",,," 空行：不能算成“缺少名称”/“英文名为空”。
+	var dir_path: String = TEST_ROOT.path_join("blank_rows")
+	_write_text(dir_path.path_join("config.csv"), CONFIG_TEXT + ",,,\n,,,\n")
+	_write_text(
+		dir_path.path_join("cards.csv"),
+		HEADER + 'unit,单位,entity,1,1,1,0,neutral,normal,"","","",""\n' + ",,,,\n,,,,\n"
+	)
+	var result: Dictionary = _compile("blank_rows")
+	assert_true(bool(result.get("ok", false)), "尾部空行不应导致编译失败：%s" % [result.get("errors", [])])
+	assert_eq(int(result.get("card_count", 0)), 1, "只应有 1 张卡（空行被跳过）")
+	var joined: String = "\n".join(result.get("errors", []))
+	assert_eq(joined, "", "不应产生任何错误")

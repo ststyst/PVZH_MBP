@@ -382,11 +382,20 @@ func _read_csv(path: String) -> Array[PackedStringArray]:
 		var row: PackedStringArray = file.get_csv_line()
 		if row.is_empty():
 			break
-		if row.size() == 1 and row[0].strip_edges().is_empty():
+		# 整行空单元格（导出的尾部 ",,,"）跳过，避免被当成“英文名为空”的错误行。
+		if _is_blank_row(row):
 			continue
 		rows.append(row)
 	file.close()
 	return rows
+
+
+## 整行都是空单元格 → 视为空行。
+func _is_blank_row(row: PackedStringArray) -> bool:
+	for cell: String in row:
+		if not cell.strip_edges().is_empty():
+			return false
+	return true
 
 
 func _map_header(row: PackedStringArray) -> Dictionary:

@@ -20,6 +20,8 @@ var tribe_labels: Dictionary = {}
 var neutral_class_labels: Dictionary = {}
 
 const REQUIRED_COLUMNS: Array[String] = ["type", "name"]
+## 没有声明归属的真实类别时，职业会落到这个自动兜底类别；它可以被后续配置里的真实类别认领。
+const FALLBACK_CATEGORY: String = "uncategorized"
 
 
 ## 读取配置文件；返回错误/警告列表（空数组表示完全正常）。
@@ -37,7 +39,8 @@ func load_file(path: String, allow_existing_categories: bool = false) -> Array[S
 		var row: PackedStringArray = file.get_csv_line()
 		if row.is_empty():
 			break
-		if row.size() == 1 and row[0].strip_edges().is_empty():
+		# 整行都是空单元格（常见于导出的尾部 ",,,"）直接跳过，不要报“缺少名称”。
+		if _is_blank_row(row):
 			continue
 		rows.append(row)
 	file.close()
@@ -83,7 +86,7 @@ func load_file(path: String, allow_existing_categories: bool = false) -> Array[S
 		if not class_to_category.has(class_id):
 			uncategorized.append(class_id)
 	if not uncategorized.is_empty():
-		var fallback: String = "uncategorized"
+		var fallback: String = FALLBACK_CATEGORY
 		if not class_categories.has(fallback):
 			class_categories[fallback] = []
 			class_category_labels[fallback] = "未分类"
@@ -152,7 +155,14 @@ func _add_class_category(
 	if class_categories.has(category):
 		if not allow_existing:
 			problems.append("职业类别重复：%s" % category)
-		return
+			return
+		# 合并到基础配置时，同名职业类别以后写的为准：先摘掉旧成员映射，再按新行重建，
+		# 这样改过的 members / label 才能真正生效（而不是被旧定义挡住）。
+		for old_member: String in class_categories[category]:
+			if str(class_to_category.get(old_member, "")) == category:
+				class_to_category.erase(old_member)
+		class_categories.erase(category)
+		class_category_labels.erase(category)
 	var members: Array[String] = []
 	for raw_member: String in members_text.split(","):
 		var member: String = raw_member.strip_edges().to_lower()
@@ -163,8 +173,13 @@ func _add_class_category(
 			continue
 		var existing: String = str(class_to_category.get(member, ""))
 		if not existing.is_empty() and existing != category:
-			problems.append("职业同时属于多个类别：%s（%s / %s）" % [member, existing, category])
-			continue
+			if existing == FALLBACK_CATEGORY:
+				# “未分类”是自动兜底桶，不是真实声明：允许被真实类别认领。
+				var fallback_members: Array = class_categories.get(FALLBACK_CATEGORY, [])
+				fallback_members.erase(member)
+			else:
+				problems.append("职业同时属于多个类别：%s（%s / %s）" % [member, existing, category])
+				continue
 		if not members.has(member):
 			members.append(member)
 			class_to_category[member] = category
@@ -191,8 +206,8 @@ func tribe_label(tribe_id: String) -> String:
 func _add_entry(target: Array[String], labels: Dictionary, name: String, label: String) -> void:
 	if not target.has(name):
 		target.append(name)
-	if not labels.has(name):
-		labels[name] = label
+	# 同名条目后写的覆盖前面的：改名/改标签时以最后一份配置为准，避免旧标签残留。
+	labels[name] = label
 
 
 ## 序列化（供编译包使用）。
@@ -250,6 +265,14 @@ func _map_header(row: PackedStringArray) -> Dictionary:
 	for index: int in range(row.size()):
 		header[row[index].strip_edges().to_lower()] = index
 	return header
+
+
+## 整行都是空单元格（例如导出的尾部 ",,,"）→ 视为空行跳过。
+func _is_blank_row(row: PackedStringArray) -> bool:
+	for cell: String in row:
+		if not cell.strip_edges().is_empty():
+			return false
+	return true
 
 
 func _cell(row: PackedStringArray, header: Dictionary, column: String) -> String:
