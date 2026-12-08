@@ -274,6 +274,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	LanBattle.detach_battle()
 	if BattleManager.active_battle_screen == self:
 		BattleManager.active_battle_screen = null
 
@@ -2212,6 +2213,10 @@ func _setup_network_battle() -> void:
 		LanBattle.latency_changed.connect(_on_latency_changed)
 	if not LanBattle.desync_detected.is_connected(_on_desync_detected):
 		LanBattle.desync_detected.connect(_on_desync_detected)
+	if not LanBattle.sync_state_changed.is_connected(_on_sync_state_changed):
+		LanBattle.sync_state_changed.connect(_on_sync_state_changed)
+	# 先挂上再收包：挂上之前到达的命令由 LanBattle 排队，不会丢。
+	LanBattle.attach_battle()
 	_build_network_status_label()
 	_update_network_status()
 
@@ -2242,6 +2247,8 @@ func _update_network_status(extra: String = "") -> void:
 		_net_status_label.text = "网络：已断开"
 		return
 	var text: String = "联机 · 对手：%s · 延迟 %d ms" % [_net_opponent_name, _net_latency_ms]
+	if LanBattle.is_desync_active():
+		text += " · 同步警告"
 	if not extra.is_empty():
 		text += " · " + extra
 	_net_status_label.text = text
@@ -2254,7 +2261,11 @@ func _on_latency_changed(milliseconds: int) -> void:
 
 func _on_desync_detected(detail: String) -> void:
 	_set_status("联机同步警告：%s" % detail, true)
-	_update_network_status("同步警告")
+	_update_network_status()
+
+
+func _on_sync_state_changed(_in_desync: bool) -> void:
+	_update_network_status()
 
 
 func _on_opponent_lost(reason: String) -> void:

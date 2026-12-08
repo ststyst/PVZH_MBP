@@ -19,6 +19,7 @@ signal opponent_lost(reason: String)
 signal remote_command(action: String, payload: Dictionary)
 signal latency_changed(milliseconds: int)
 signal desync_detected(detail: String)
+signal sync_state_changed(in_desync: bool)
 signal lobby_closed()
 
 enum Mode {
@@ -82,6 +83,11 @@ var _latency_ms: int = 0
 var _applied_actions: int = 0
 var _remote_hashes: Dictionary = {}
 var _local_hashes: Dictionary = {}
+## 战斗界面是否已挂上（挂上前收到的命令先排队，避免「计数了但没人执行」）。
+var _battle_attached: bool = false
+var _pending_commands: Array = []
+## 当前是否处于「状态不一致」警告中（下次比对一致会自动恢复）。
+var _desync_active: bool = false
 
 var _status_text: String = ""
 var _status_is_error: bool = false
@@ -381,6 +387,9 @@ func close_all() -> void:
 	_applied_actions = 0
 	_remote_hashes.clear()
 	_local_hashes.clear()
+	_battle_attached = false
+	_pending_commands.clear()
+	_desync_active = false
 	_pending_target = {}
 	_recv_expected = -1
 	_request_sent = false
@@ -805,8 +814,36 @@ func send_state_hash(digest: String) -> void:
 	_check_desync(_applied_actions)
 
 
+## 战斗界面挂上/摘下。挂上前到达的命令先排队，避免「计数了但没人执行」导致双端错位。
+func attach_battle() -> void:
+	_battle_attached = true
+	var queued: Array = _pending_commands.duplicate()
+	_pending_commands.clear()
+	for message: Dictionary in queued:
+		_handle_remote_command(message)
+
+
+func detach_battle() -> void:
+	_battle_attached = false
+
+
+func is_desync_active() -> bool:
+	return _desync_active
+
+
 func _handle_remote_command(message: Dictionary) -> void:
-	_applied_actions += 1
+	if not _battle_attached:
+		_pending_commands.append(message.duplicate(true))
+		return
+	var expected: int = _applied_actions + 1
+	var seq: int = int(message.get("seq", expected))
+	if seq <= _applied_actions:
+		# 重复命令（重连 / 重放）直接丢掉，不能重复执行也不能重复计数。
+		print("[net] 忽略重复命令 seq=%d（本地已执行 %d 步）" % [seq, _applied_actions])
+		return
+	if seq != expected:
+		print("[net] 命令跳号：收到 seq=%d，期望 %d（中间丢了命令，双方可能已经分叉）" % [seq, expected])
+	_applied_actions = seq
 	remote_command.emit(str(message.get("action", "")), message.get("payload", {}))
 
 
@@ -825,8 +862,30 @@ func _check_desync(n: int) -> void:
 	var theirs: String = str(_remote_hashes[n])
 	_remote_hashes.erase(n)
 	_local_hashes.erase(n)
-	if mine != theirs:
-		desync_detected.emit("第 %d 步状态不一致（双方随机序列可能已经分叉）。" % n)
+	if mine == theirs:
+		# 同步恢复：清掉警告，别让一次瞬时不一致把状态条永久钉在「警告」上。
+		if _desync_active:
+			_desync_active = false
+			sync_state_changed.emit(false)
+		return
+	print("[net] 第 %d 步状态不一致：%s" % [n, describe_digest_diff(mine, theirs)])
+	if not _desync_active:
+		_desync_active = true
+		sync_state_changed.emit(true)
+	desync_detected.emit("第 %d 步状态不一致：%s" % [n, describe_digest_diff(mine, theirs)])
+
+
+## 找出两份摘要第一个不同的片段，便于定位是哪个字段分叉。
+static func describe_digest_diff(mine: String, theirs: String) -> String:
+	var a: PackedStringArray = mine.split("|")
+	var b: PackedStringArray = theirs.split("|")
+	var limit: int = maxi(a.size(), b.size())
+	for index: int in range(limit):
+		var left: String = a[index] if index < a.size() else "<缺>"
+		var right: String = b[index] if index < b.size() else "<缺>"
+		if left != right:
+			return "第 %d 段不同：本地「%s」对方「%s」" % [index, left, right]
+	return "内容一致（长度不同：%d/%d）" % [a.size(), b.size()]
 
 
 func _handle_opponent_lost(reason: String) -> void:

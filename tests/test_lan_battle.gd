@@ -81,3 +81,33 @@ func test_password_locked_and_manual_peers_not_one_click() -> void:
 	)
 	assert_false(lan.call("can_challenge", {"faction": "p", "allow_same": true, "manual": true}), "手动目标同样不参与")
 	lan.free()
+func test_describe_digest_diff_points_at_first_difference() -> void:
+	var same: String = LanBattleScript.describe_digest_diff("1/hand/z/|p:20:1:0", "1/hand/z/|p:20:1:0")
+	assert_true(same.begins_with("内容一致"), "一致时应报内容一致：%s" % same)
+	var diff: String = LanBattleScript.describe_digest_diff("1/hand/z/|p:20:1:0", "1/hand/z/|p:20:0:0")
+	assert_true(diff.contains("第 1 段"), "应指出第一个不同的片段：%s" % diff)
+	assert_true(diff.contains("p:20:1:0") and diff.contains("p:20:0:0"), "应带出两边的值：%s" % diff)
+
+
+func test_commands_before_attach_are_queued() -> void:
+	var lan: Node = LanBattleScript.new()
+	lan.set("_mode", 3)
+	lan.call("_handle_remote_command", {"t": "cmd", "seq": 1, "action": "end_phase", "payload": {}})
+	assert_eq(int(lan.get("_applied_actions")), 0, "没挂上战斗界面时不能计数（否则双端错位）")
+	assert_eq((lan.get("_pending_commands") as Array).size(), 1, "命令应排队等待")
+	lan.call("attach_battle")
+	assert_eq(int(lan.get("_applied_actions")), 1, "挂上后应补执行排队的命令")
+	assert_eq((lan.get("_pending_commands") as Array).size(), 0, "队列应清空")
+	lan.free()
+
+
+func test_duplicate_commands_are_ignored() -> void:
+	var lan: Node = LanBattleScript.new()
+	lan.set("_mode", 3)
+	lan.call("attach_battle")
+	lan.call("_handle_remote_command", {"t": "cmd", "seq": 1, "action": "end_phase", "payload": {}})
+	lan.call("_handle_remote_command", {"t": "cmd", "seq": 1, "action": "end_phase", "payload": {}})
+	assert_eq(int(lan.get("_applied_actions")), 1, "重复命令不应重复计数")
+	lan.call("_handle_remote_command", {"t": "cmd", "seq": 3, "action": "end_phase", "payload": {}})
+	assert_eq(int(lan.get("_applied_actions")), 3, "跳号命令接受并把计数对齐到对方")
+	lan.free()

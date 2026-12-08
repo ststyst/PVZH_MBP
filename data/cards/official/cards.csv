@@ -95,7 +95,7 @@ potatoboom_mine,爆破土豆地雷,entity,3,0,1,0,neutral,rare,team_up,root,when
 roof,屋顶,environment,1,0,0,0,grow,rare,,planter,"when turn_end:summon('flower_pot',column_abs())",回合结束时：该线制造一个花盆在该线,1,,
 midnight_mushrooms,午夜菇地,environment,3,0,0,0,bloom,rare,,,"when enter(side == 'ally'):
 	summon_matching_other_column(""name == 'puff_shroom'"")",当在自己的线上打出一株植物后，可在另一条随机线上召唤一株1/1且组队的小喷菇,1,,
-,泳池,environment,2,,,,smarty,rare,,,,在该线打出两栖植物时+2攻，没有两栖的僵尸-2攻,1,,
+swimming_pool,泳池,environment,2,0,0,0,smarty,rare,,,"environment_grant_stats(2, 0, 0, 'alley',""keyword == 'amphibious'"");environment_grant_stats(-2, 0, 0, 'enemy',""keyword != 'amphibious'"");",在该线打出两栖植物时+2攻，没有两栖的僵尸-2攻,1,,
 ,向日葵花田,environment,3,,,,solar,rare,,,,回合结束:若自己线上没有僵尸，则在自己线上召唤一个向日葵,1,,
 ,冰冻卷心菜投手,,2,,,,smarty,rare,,,,在高地打出时冰冻一只僵尸,1,,
 ,冰辣椒,,3,,,,smarty,rare,,,,冰冻平地的僵尸,1,,
