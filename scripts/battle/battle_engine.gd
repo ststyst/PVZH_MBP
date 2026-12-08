@@ -37,7 +37,8 @@ const MARKER_FATIGUE: String = "fatigue"
 const MARKER_WARLORD: String = "军阀点数"
 ## 中止抽牌：层数 > 0 时，该阵营在当前阶段无法抽牌/创造牌到手牌；每个阶段结束清零。
 const MARKER_DRAW_BLOCK: String = "中止抽牌"
-
+## 坚不可摧：层数 > 0 时英雄不受任何伤害（护盾也不消耗）；每次回合开始时双方清零。
+const MARKER_UNBREAKABLE: String = "坚不可摧"
 const PHASE_MULLIGAN: String = "mulligan"
 const PHASE_HAND: String = "hand"
 const PHASE_SPELL: String = "spell"
@@ -2785,6 +2786,10 @@ func damage_hero(side: String, amount: int, source_keywords: Array = [], source_
 	var state: BattlePlayerState = players.get(side, null)
 	if state == null or amount <= 0:
 		return
+	# 坚不可摧：标志物层数 > 0 时英雄不受任何伤害（护盾、充能护盾都不消耗）。
+	if state.marker_count(MARKER_UNBREAKABLE) > 0:
+		_log("%s 英雄的“%s”生效，免疫本次伤害（%d）" % [side.to_upper(), MARKER_UNBREAKABLE, amount])
+		return
 	if state.hero_damage_immune:
 		_log("%s 英雄免疫本次伤害（%d）" % [side.to_upper(), amount])
 		return
@@ -3765,6 +3770,9 @@ func _resolve_fatigue() -> void:
 
 
 func _resolve_turn_start() -> void:
+	# 回合开始：先把双方英雄的「坚不可摧」清零，再结算本回合的 turn_start 事件
+	# （这样本回合新获得的坚不可摧能撑到下一个回合开始）。
+	_clear_unbreakable_markers()
 	for column: int in range(COLUMN_COUNT):
 		if winner != "":
 			return
@@ -3775,6 +3783,17 @@ func _resolve_turn_start() -> void:
 		_flush_column_deaths(column)
 		if winner != "":
 			return
+
+
+## 回合开始：双方英雄的「坚不可摧」层数清零。
+func _clear_unbreakable_markers() -> void:
+	for side: String in [SIDE_P, SIDE_Z]:
+		var state: BattlePlayerState = players.get(side, null)
+		if state == null:
+			continue
+		if state.marker_count(MARKER_UNBREAKABLE) > 0:
+			state.markers[MARKER_UNBREAKABLE] = 0
+			_log("%s 的“%s”在回合开始时清零" % [side.to_upper(), MARKER_UNBREAKABLE])
 
 
 func _resolve_turn_end() -> void:

@@ -621,6 +621,8 @@ func _eval_call(expression: Dictionary, facts: Dictionary) -> Variant:
 			if entity_candidates.size() != 1:
 				return false
 			return context != null and context.is_entity_handle(entity_candidates[0])
+		"turn_number":
+			return context.turn_number()
 		"column_abs":
 			# 0 个参数：读“基准列”的绝对编号（实体自身列 / 环境所在列 / 锦囊选中列）；
 			# 1 个参数：读指定实体所在列。返回 0 表示无法确定。

@@ -564,6 +564,7 @@ deal_damage(entities_matching(enemy_entities, "keyword == 'frost' and cost <= 3"
 | `marker_count(name[, target])` | 标志物名、可选英雄 | 英雄标志物数量 |
 | `energy_gained()` | — | 本次结算中获得的费用量 |
 | `hero_health([target])` | 可选英雄 | 英雄当前生命 |
+| `turn_number()` | — | 当前回合数（从 1 开始）；任何上下文都能用，用于按回合数做条件 |
 | `column_abs([target])` | 可选目标实体 | 绝对列 1~5：传实体 → 该实体所在列；**不传 → 「基准列」**（实体异能 = 自身列、**环境 = 它自己所在列**、锦囊 = 选中/打出的列）；无法确定返回 0 |
 | `front_enemy()` | — | 基准列上“靠前”的敌方实体句柄；没有则返回 null（可用 `is_entity` 判空） |
 | `min(a, b)` / `max(a, b)` | 数值 | 取小/取大 |
@@ -696,6 +697,7 @@ apply_buff(lowest(all_enemies, "cost"), "frozen")
 | `fatigue`（`MARKER_FATIGUE`，疲劳） | 牌库为空导致 `draw_cards` / `draw_matching_cards` 抽牌失败时各 +1（手牌满/中止抽牌造成的不加） | 回合开始（含首回合）对己方英雄造成等同层数的伤害，走 `damage_hero`：守护实体会替英雄承受，护盾/免疫规则照常 | 不自动减少 |
 | `中止抽牌`（`MARKER_DRAW_BLOCK`） | 卡牌效果 `add_marker('中止抽牌', n)`（如伞花） | 层数 > 0 时：`draw_cards`、`draw_matching_cards`、`add_random_cards_to_hand` 全部失败；不影响创造到牌库/牌库顶、超能力发放、弹回手牌、`put_hand_card_on_deck_top`、疲劳伤害 | 每个**非特殊**阶段结束时清零（z/p 出牌、锦囊、战斗、回合结束）；特殊回合阶段结束**不清零**；`clear_draw_block_markers()` 只把 >0 置 0 |
 | `军阀点数`（`MARKER_WARLORD`） | 卡牌效果 `add_marker('军阀点数', n)` | 该阵营**手牌中的实体牌**实时获得等同层数的攻击/生命加成（界面显示用 `get_display_stats`；`effective_hand_attack` 只含实例加成、不含军阀点数）；打出时把层数加进实体攻击与生命上限（攻击 ≥0、生命上限 ≥1） | 不自动减少 |
+| `坚不可摧`（`MARKER_UNBREAKABLE`） | 卡牌效果 `add_marker('坚不可摧', n)` | 层数 > 0 时该阵营**英雄不受任何伤害**（`damage_hero` 直接返回：先攻/疲劳/内鬼/普通伤害全免，护盾与充能护盾都不消耗）；对实体不生效 | 每次**回合开始**时双方英雄都清零（`_clear_unbreakable_markers()`，在 `turn_start` 事件派发之前，所以本回合新获得的层数能撑到下一回合开始） |
 
 > 完整规则（含精确清理时机、疲劳伤害结算、军阀点数钳制）见 `docs/BattleRules.md`「标志物」；本文只列伪代码用法。
 
@@ -1196,6 +1198,15 @@ add_marker('军阀点数', 2, enemy_hero)
 remove_marker('军阀点数', 1, enemy_hero)
 if marker_count('fatigue', enemy_hero) >= 3:
 	gain_energy(1)
+```
+
+```text
+# 坚不可摧：给英雄垫一层，本回合内英雄免伤；每次回合开始双方自动清零。
+add_marker('坚不可摧', 1)
+
+# 按回合数做条件（turn_number() 从 1 开始）
+if turn_number() >= 5:
+	add_marker('坚不可摧', 1)
 ```
 
 - 内置标志物三个：`fatigue`（疲劳，引擎在牌库空抽牌失败时自动 +1，回合开始按层数造伤）、`军阀点数`、`中止抽牌`（非特殊阶段结束时引擎清零）。细节见 §10。

@@ -724,6 +724,11 @@ func summon_matching(
 	engine.summon_matching_in_columns(caster_side, columns, preferred_slot, filter_text, keyword_text, preference)
 
 
+## 当前回合数（从 1 开始）。任何上下文都能用（实体异能 / 锦囊 / 环境 / 手牌被动）。
+func turn_number() -> int:
+	return engine.turn
+
+
 ## 目标所在列（绝对 1~5）。不带参数时返回「基准列」的绝对编号：
 ## 实体异能读自身列、环境读它所在列、锦囊读选中/打出的列。无法确定时返回 0。
 func column_abs(target = null) -> int:
