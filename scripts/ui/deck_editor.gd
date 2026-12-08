@@ -21,6 +21,7 @@ const ICON_INFO: String = "res://assets/ui/deck_menu/info.png"
 @onready var count_label: Label = %CountLabel
 @onready var tag_label: Label = %TagLabel
 @onready var save_button: Button = %SaveButton
+@onready var delete_button: Button = %DeleteButton
 @onready var available_hint: Label = %AvailableHint
 @onready var available_grid: GridContainer = %AvailableGrid
 @onready var deck_grid: GridContainer = %DeckGrid
@@ -72,6 +73,7 @@ func set_deck_header_art(texture: Texture2D) -> void:
 func _ready() -> void:
 	back_button.pressed.connect(_on_back_pressed)
 	save_button.pressed.connect(_on_save_pressed)
+	delete_button.pressed.connect(_on_delete_pressed)
 	card_menu.id_pressed.connect(_on_menu_id_pressed)
 	card_menu.add_theme_constant_override("icon_max_width", 24)
 	_load_deck()
@@ -98,7 +100,9 @@ func _refresh_header() -> void:
 		hero_label.text = ""
 		count_label.text = ""
 		tag_label.text = ""
+		delete_button.disabled = true
 		return
+	delete_button.disabled = false
 	deck_name_label.text = _deck.deck_name
 	var hero: HeroData = HeroDatabase.get_hero(_deck.hero_id)
 	hero_label.text = hero.display_name() if hero != null else "无英雄"
@@ -218,6 +222,34 @@ func _on_save_pressed() -> void:
 
 
 func _on_back_pressed() -> void:
+	GameState.go_to_deck_list()
+
+
+## 删除当前正在编辑的牌组：先弹确认框，确认后删除并返回牌组列表。
+func _on_delete_pressed() -> void:
+	if _deck == null:
+		_set_status("当前没有可删除的牌组。", true)
+		return
+	var deck_id: String = _deck.deck_id
+	var deck_name: String = _deck.deck_name
+	delete_button.disabled = true
+	var confirmed: bool = await ConfirmService.ask_yes_no(
+		"确定删除牌组「%s」吗？删除后无法恢复。" % deck_name,
+		"删除牌组",
+		"删除",
+		"取消",
+	)
+	if not is_inside_tree():
+		return
+	delete_button.disabled = false
+	if not confirmed:
+		_set_status("已取消删除。")
+		return
+	var result: Dictionary = DeckManager.delete_deck(deck_id)
+	if not bool(result.get("ok", false)):
+		_set_status(str(result.get("message", "删除牌组失败。")), true)
+		return
+	_deck = null
 	GameState.go_to_deck_list()
 
 
