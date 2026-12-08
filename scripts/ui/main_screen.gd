@@ -62,7 +62,7 @@ func _apply_identity_rules() -> void:
 
 
 func _on_battle_pressed() -> void:
-	GameState.go_to_battle_prep()
+	GameState.go_to_battle_mode_select()
 
 
 func _on_deck_pressed() -> void:

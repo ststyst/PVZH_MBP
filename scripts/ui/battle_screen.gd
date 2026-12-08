@@ -39,6 +39,13 @@ var mode: GameModeConfig = null
 
 var _started: bool = false
 var _time_limit_enabled: bool = true
+## 局域网对局：双方用同一个随机种子跑同一套引擎（双端锁步）。
+var _is_network: bool = false
+var _net_opponent_name: String = ""
+var _net_lost: bool = false
+var _net_latency_ms: int = 0
+var _net_status_label: Label = null
+var _battle_seed: int = 0
 var _pending_card_index: int = -1
 var _pending_mode: String = ""
 var _pending_candidates: Array = []
@@ -221,13 +228,16 @@ func _ready() -> void:
 	enemy_side = "z" if player_side == "p" else "p"
 	# 与电脑对战时取消回合阶段时间限制；玩家对玩家仍使用玩法配置。
 	_time_limit_enabled = not bool(setup.get("is_ai", false))
+	_is_network = bool(setup.get("is_network", false))
+	_net_opponent_name = str(setup.get("opponent_name", "对手"))
+	_battle_seed = int(setup.get("battle_seed", 0))
 	var player_hero: HeroData = HeroDatabase.get_hero(str(setup.get("player_hero_id", "")))
 	var enemy_hero: HeroData = HeroDatabase.get_hero(str(setup.get("enemy_hero_id", "")))
 	if player_hero == null or enemy_hero == null:
 		_show_fatal("英雄数据缺失，无法开始对局。")
 		return
 	mode = ModeManager.get_mode()
-	engine = BattleEngine.new(CardDatabase)
+	engine = BattleEngine.new(CardDatabase, _battle_seed)
 	engine.effect_resolution_limit = ServerConfig.effect_resolution_limit()
 	engine.protected_environments = ServerConfig.protected_environments()
 	engine.environment_keyword_filters = ServerConfig.environment_keyword_filters()
@@ -252,10 +262,14 @@ func _ready() -> void:
 		_to_string_array(setup.get("enemy_deck_ids", [])),
 		mode,
 	)
-	engine.confirm_mulligan(enemy_side)
+	# 联机时对手的手牌调度由对方自己确认，不能在这里替他确认。
+	if not _is_network:
+		engine.confirm_mulligan(enemy_side)
 	_register_configured_environment_backgrounds()
 	refresh_column_environment_backgrounds()
 	_show_mulligan()
+	if _is_network:
+		_setup_network_battle()
 	BattleManager.active_battle_screen = self
 
 
@@ -521,6 +535,7 @@ func _on_mulligan_refresh_pressed(index: int) -> void:
 		if index < _mulligan_used.size():
 			_mulligan_used[index] = true
 		_rebuild_mulligan_row()
+		_net_send("mulligan_replace", {"index": index})
 
 
 func _on_mulligan_confirm_pressed() -> void:
@@ -529,6 +544,7 @@ func _on_mulligan_confirm_pressed() -> void:
 	_started = true
 	_last_phase_key = ""
 	_phase_remaining = mode.phase_time_limit_seconds
+	_net_send("mulligan_confirm")
 	_refresh_all()
 
 
@@ -775,6 +791,8 @@ func _place_entity_with_deferred_enter(
 	var result: Dictionary = engine.play_card(
 		player_side, index, {"column": column, "slot": slot}, true
 	)
+	if bool(result.get("ok", false)):
+		_net_send("play_card_deferred", {"index": index, "column": column, "slot": slot})
 	_clear_pending()
 	if not bool(result.get("ok", false)):
 		_set_status(str(result.get("message", "出牌失败。")), true)
@@ -799,6 +817,11 @@ func _place_entity_with_deferred_enter(
 		_pending_mode = ""
 		_pending_choose_max = 0
 		engine.resolve_pending_enter(placed_entity, [])
+		_net_send("resolve_enter", {
+			"column": placed_entity.column,
+			"slot": placed_entity.slot,
+			"handles": [],
+		})
 		_set_status("已放下 %s：场上没有合法入场目标，入场能力自动跳过。" % card.display_name())
 		_refresh_all()
 		return
@@ -1108,12 +1131,15 @@ func _play_pending(target: Dictionary) -> void:
 		return
 	if _try_begin_move_position(target):
 		return
+	var sent_target: Dictionary = _serialize_target(target)
+	var sent_index: int = _pending_card_index
 	var result: Dictionary = engine.play_card(player_side, _pending_card_index, target)
 	_clear_pending()
-	if not bool(result.get("ok", false)):
-		_set_status(str(result.get("message", "出牌失败。")), true)
-	else:
+	if bool(result.get("ok", false)):
 		_set_status(str(result.get("message", "")), false)
+		_net_send("play_card", {"index": sent_index, "target": sent_target})
+	else:
+		_set_status(str(result.get("message", "出牌失败。")), true)
 	_refresh_all()
 
 
@@ -1125,6 +1151,7 @@ func _on_end_phase_pressed() -> void:
 		return
 	_clear_pending()
 	engine.end_phase(player_side)
+	_net_send("end_phase")
 	_refresh_all()
 
 
@@ -1137,6 +1164,11 @@ func _clear_pending() -> void:
 		_deferred_enter_entity = null
 		if engine != null and is_instance_valid(leftover_entity):
 			engine.resolve_pending_enter(leftover_entity, leftover_handles)
+			_net_send("resolve_enter", {
+				"column": leftover_entity.column,
+				"slot": leftover_entity.slot,
+				"handles": _serialize_handles(leftover_handles),
+			})
 	_pending_card_index = -1
 	_pending_mode = ""
 	_pending_choose_max = 0
@@ -1220,6 +1252,11 @@ func _on_confirm_targets_pressed() -> void:
 		_clear_pending()
 		if enter_entity != null and is_instance_valid(enter_entity) and engine != null:
 			engine.resolve_pending_enter(enter_entity, enter_handles)
+			_net_send("resolve_enter", {
+				"column": enter_entity.column,
+				"slot": enter_entity.slot,
+				"handles": _serialize_handles(enter_handles),
+			})
 		_set_status("入场效果已结算。")
 		_refresh_all()
 		return
@@ -1587,6 +1624,8 @@ func get_full_battle_log() -> String:
 func _can_player_act() -> bool:
 	if engine == null or not _started or engine.winner != "":
 		return false
+	if _net_lost:
+		return false
 	if engine.active_side != player_side:
 		return false
 	return engine.phase == BattleEngine.PHASE_HAND or engine.phase == BattleEngine.PHASE_SPELL
@@ -1672,7 +1711,8 @@ func _process(delta: float) -> void:
 		return
 	if engine.phase == BattleEngine.PHASE_SPECIAL:
 		var enemy_state: BattlePlayerState = engine.players[enemy_side]
-		if enemy_state.special_offer_id != 0:
+		# 联机时对手的超能力由他自己选，不能替对方自动移入手牌。
+		if not _is_network and enemy_state.special_offer_id != 0:
 			engine.special_resolve_hand(enemy_side)
 			_refresh_all()
 		return
@@ -1684,7 +1724,8 @@ func _process(delta: float) -> void:
 				_set_status("阶段时间到，自动结束。")
 				_clear_pending()
 				engine.end_phase(player_side)
-	else:
+				_net_send("end_phase")
+	elif not _is_network:
 		_ai_accum += delta
 		if _ai_accum >= AI_INTERVAL and engine.active_side == enemy_side:
 			if engine.phase == BattleEngine.PHASE_HAND or engine.phase == BattleEngine.PHASE_SPELL:
@@ -2070,6 +2111,8 @@ func _on_special_play_pressed() -> void:
 func _on_special_hand_pressed() -> void:
 	var result: Dictionary = engine.special_resolve_hand(player_side)
 	_set_status(str(result.get("message", "")), not bool(result.get("ok", false)))
+	if bool(result.get("ok", false)):
+		_net_send("special_hand")
 	_clear_pending()
 	_refresh_all()
 
@@ -2077,8 +2120,11 @@ func _on_special_hand_pressed() -> void:
 func _resolve_special_target(target: Dictionary) -> void:
 	if _try_begin_move_position(target):
 		return
+	var sent_target: Dictionary = _serialize_target(target)
 	var result: Dictionary = engine.special_resolve_play(player_side, target)
 	_set_status(str(result.get("message", "")), not bool(result.get("ok", false)))
+	if bool(result.get("ok", false)):
+		_net_send("special_play", {"target": sent_target})
 	_clear_pending()
 	_refresh_all()
 
@@ -2096,14 +2142,15 @@ func surrender_player() -> void:
 	if engine == null or engine.winner != "":
 		return
 	engine.surrender(player_side)
+	_net_send("surrender")
 	_refresh_all()
 
 
 # ----- 开发者测试接口（仅开发者存档的开发者面板调用） -----
 
-## 当前是否处于可操作的战斗中。
+## 当前是否处于可操作的战斗中（联机对局禁用开发者测试按钮，避免双端状态分叉）。
 func dev_is_in_battle() -> bool:
-	return engine != null and _started and engine.winner == ""
+	return engine != null and _started and engine.winner == "" and not _is_network
 
 
 ## 开发者测试：清空我方手牌并重抽 count 张。
@@ -2138,6 +2185,10 @@ func dev_hero_heal_and_max(amount: int = 99) -> bool:
 
 func _on_return_after_game_pressed() -> void:
 	BattleManager.clear_current_battle()
+	if _is_network:
+		LanBattle.end_match()
+		GameState.go_to_main()
+		return
 	GameState.go_to_battle_prep()
 
 
@@ -2145,3 +2196,192 @@ func _show_fatal(message: String) -> void:
 	_started = false
 	_game_over_overlay.visible = true
 	_game_over_label.text = message
+
+
+# ----- 联机（局域网双端锁步） -----
+
+## 进入联机对局时挂上网络信号，并在屏幕顶部显示连接状态。
+func _setup_network_battle() -> void:
+	_net_lost = false
+	_net_latency_ms = 0
+	if not LanBattle.remote_command.is_connected(_on_remote_command):
+		LanBattle.remote_command.connect(_on_remote_command)
+	if not LanBattle.opponent_lost.is_connected(_on_opponent_lost):
+		LanBattle.opponent_lost.connect(_on_opponent_lost)
+	if not LanBattle.latency_changed.is_connected(_on_latency_changed):
+		LanBattle.latency_changed.connect(_on_latency_changed)
+	if not LanBattle.desync_detected.is_connected(_on_desync_detected):
+		LanBattle.desync_detected.connect(_on_desync_detected)
+	_build_network_status_label()
+	_update_network_status()
+
+
+func _build_network_status_label() -> void:
+	if _net_status_label != null:
+		return
+	var label := Label.new()
+	label.name = "NetworkStatusLabel"
+	label.anchor_left = 0.0
+	label.anchor_right = 1.0
+	label.anchor_top = 0.0
+	label.anchor_bottom = 0.0
+	label.offset_top = 4.0
+	label.offset_bottom = 26.0
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_color_override("font_color", Color(0.55, 0.85, 1.0, 1.0))
+	label.add_theme_font_size_override("font_size", 14)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(label)
+	_net_status_label = label
+
+
+func _update_network_status(extra: String = "") -> void:
+	if _net_status_label == null:
+		return
+	if _net_lost:
+		_net_status_label.text = "网络：已断开"
+		return
+	var text: String = "联机 · 对手：%s · 延迟 %d ms" % [_net_opponent_name, _net_latency_ms]
+	if not extra.is_empty():
+		text += " · " + extra
+	_net_status_label.text = text
+
+
+func _on_latency_changed(milliseconds: int) -> void:
+	_net_latency_ms = milliseconds
+	_update_network_status()
+
+
+func _on_desync_detected(detail: String) -> void:
+	_set_status("联机同步警告：%s" % detail, true)
+	_update_network_status("同步警告")
+
+
+func _on_opponent_lost(reason: String) -> void:
+	if engine != null and engine.winner != "":
+		return
+	_net_lost = true
+	_clear_pending()
+	_set_status(reason, true)
+	_update_network_status()
+	_game_over_overlay.visible = true
+	_game_over_label.text = "对手已掉线：\n%s" % reason
+
+
+## 本地动作成功后调用：把动作广播给对手，并附带一次状态摘要比对。
+func _net_send(action: String, payload: Dictionary = {}) -> void:
+	if not _is_network or _net_lost:
+		return
+	LanBattle.send_command(action, payload)
+	LanBattle.send_state_hash(_state_digest())
+
+
+## 收到对手动作：在本地引擎上按相同顺序执行一次（双端锁步）。
+func _on_remote_command(action: String, payload: Dictionary) -> void:
+	if engine == null or _net_lost:
+		return
+	var other_side: String = enemy_side
+	var hand_index: int = int(payload.get("index", -1))
+	match action:
+		"mulligan_replace":
+			engine.replace_mulligan_card(other_side, hand_index)
+		"mulligan_confirm":
+			engine.confirm_mulligan(other_side)
+		"play_card":
+			engine.play_card(other_side, hand_index, _deserialize_target(payload.get("target", {})))
+		"play_card_deferred":
+			engine.play_card(other_side, hand_index, _deserialize_target(payload), true)
+		"resolve_enter":
+			var entity: BattleEntity = _entity_at(
+				int(payload.get("column", -1)), other_side, int(payload.get("slot", -1))
+			)
+			if entity != null:
+				engine.resolve_pending_enter(
+					entity, _deserialize_target(payload).get("handles", [])
+				)
+		"end_phase":
+			engine.end_phase(other_side)
+		"special_hand":
+			engine.special_resolve_hand(other_side)
+		"special_play":
+			engine.special_resolve_play(
+				other_side, _deserialize_target(payload.get("target", {}))
+			)
+		"surrender":
+			engine.surrender(other_side)
+		_:
+			return
+	_refresh_all()
+	LanBattle.send_state_hash(_state_digest())
+
+
+## 把目标字典序列化成可经网络传输的形式（实体用 entity_id，英雄用句柄字符串）。
+func _serialize_target(target: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	if target.has("column"):
+		out["column"] = int(target["column"])
+	if target.has("slot"):
+		out["slot"] = int(target["slot"])
+	out["handles"] = _serialize_handles(_target_handle_list(target))
+	return out
+
+
+func _serialize_handles(handles: Array) -> Array:
+	var out: Array = []
+	for handle: Variant in handles:
+		if handle is BattleEntity:
+			out.append({"entity_id": handle.entity_id})
+		elif handle is String:
+			out.append({"hero": handle})
+	return out
+
+
+## 反序列化：实体句柄按 entity_id 在当前引擎里找回来。
+func _deserialize_target(payload: Variant) -> Dictionary:
+	var out: Dictionary = {}
+	if not payload is Dictionary:
+		return out
+	var data: Dictionary = payload
+	if data.has("column"):
+		out["column"] = int(data["column"])
+	if data.has("slot"):
+		out["slot"] = int(data["slot"])
+	var handles: Array = []
+	var raw: Variant = data.get("handles", [])
+	if raw is Array:
+		for item: Variant in raw:
+			if not item is Dictionary:
+				continue
+			var entry: Dictionary = item
+			if entry.has("entity_id"):
+				var entity: BattleEntity = engine.find_entity_by_id(int(entry["entity_id"]))
+				if entity != null:
+					handles.append(entity)
+			elif entry.has("hero"):
+				handles.append(str(entry["hero"]))
+	out["handles"] = handles
+	return out
+
+
+## 双方用来比对的状态摘要：只放公开信息（回合/阶段/英雄数值/场上实体），不含手牌与牌库。
+func _state_digest() -> String:
+	if engine == null:
+		return ""
+	var parts: Array[String] = []
+	parts.append("%d/%s/%s/%s" % [engine.turn, engine.phase, engine.active_side, engine.winner])
+	for side: String in ["p", "z"]:
+		var state: BattlePlayerState = engine.players.get(side, null)
+		if state != null:
+			parts.append("%s:%d:%d:%d" % [side, state.hero_health, state.energy, state.hero_shield])
+	var ids: Array = []
+	for entity: BattleEntity in engine.entities:
+		ids.append(entity.entity_id)
+	ids.sort()
+	for raw_id: Variant in ids:
+		var entity: BattleEntity = engine.find_entity_by_id(int(raw_id))
+		if entity == null:
+			continue
+		parts.append("%d,%d,%d,%d,%d,%d" % [
+			entity.entity_id, entity.health, entity.attack, entity.shield, entity.column, entity.slot,
+		])
+	return "|".join(parts)

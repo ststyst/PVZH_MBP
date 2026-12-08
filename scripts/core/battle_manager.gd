@@ -66,6 +66,33 @@ func clear_current_battle() -> void:
 	current_battle = {}
 
 
+## 开始局域网对战：match_info 来自 LanBattle 握手结果（双方各自已算好阵营/牌组）。
+## 双端用同一个 battle_seed 跑同一套引擎（锁步），所以这里只做校验与写入 current_battle。
+func start_network_battle(match_info: Dictionary) -> Dictionary:
+	if not bool(match_info.get("is_network", false)):
+		return {"ok": false, "message": "这不是联机对局信息。"}
+	if not LanBattle.is_in_match():
+		return {"ok": false, "message": "网络连接已断开。"}
+	var player_hero: HeroData = HeroDatabase.get_hero(str(match_info.get("player_hero_id", "")))
+	var enemy_hero: HeroData = HeroDatabase.get_hero(str(match_info.get("enemy_hero_id", "")))
+	if player_hero == null or enemy_hero == null:
+		return {"ok": false, "message": "英雄数据缺失，无法开始对局。"}
+	var player_deck: Array = match_info.get("player_deck_ids", [])
+	var enemy_deck: Array = match_info.get("enemy_deck_ids", [])
+	if player_deck.is_empty() or enemy_deck.is_empty():
+		return {"ok": false, "message": "牌组为空，无法开始对局。"}
+	if str(match_info.get("player_side", "")) == "":
+		return {"ok": false, "message": "没有分配到阵营。"}
+	current_battle = match_info.duplicate(true)
+	current_battle["is_ai"] = false
+	return {
+		"ok": true,
+		"message": "对局开始：%s vs %s" % [
+			player_hero.display_name(), enemy_hero.display_name(),
+		],
+	}
+
+
 func _pick_enemy_deck(player_faction: String, player_hero_id: String = "") -> Dictionary:
 	if recommended_decks == null:
 		return {}

@@ -2,7 +2,7 @@ extends Node
 ## 全局游戏状态：身份、当前存档、货币、游玩计时、场景切换、退出自动保存。
 
 enum IDENTITY_MODE { NONE, LOCAL, SERVER }
-enum SCREEN { LOGIN, MAIN, BATTLE, DECK_BUILDER, COLLECTION, SOCIAL, EVENTS, SETTINGS }
+enum SCREEN { LOGIN, MAIN, BATTLE, DECK_BUILDER, COLLECTION, SOCIAL, EVENTS, SETTINGS, BATTLE_MODE, LAN_BATTLE }
 enum CURRENCY { GOLD, DIAMOND }
 
 signal identity_changed(mode: int)
@@ -15,6 +15,8 @@ const GAME_VERSION: String = "alpha0.1"
 const SCENE_LOGIN: String = "res://scenes/main/LoginScreen.tscn"
 const SCENE_MAIN: String = "res://scenes/main/MainScreen.tscn"
 const SCENE_BATTLE_PREP: String = "res://scenes/battle/BattlePrep.tscn"
+const SCENE_BATTLE_MODE: String = "res://scenes/battle/BattleModeSelect.tscn"
+const SCENE_LAN_BATTLE: String = "res://scenes/battle/LanBattle.tscn"
 const SCENE_BATTLE: String = "res://scenes/battle/Battle.tscn"
 const SCENE_COLLECTION: String = "res://scenes/collection/CollectionScreen.tscn"
 const SCENE_DECK_LIST: String = "res://scenes/deck/DeckList.tscn"
@@ -284,6 +286,16 @@ func go_to_main() -> void:
 
 func go_to_battle_prep() -> void:
 	_change_scene(SCENE_BATTLE_PREP, SCREEN.BATTLE)
+
+
+## 对局模式选择（人机 / 局域网）。
+func go_to_battle_mode_select() -> void:
+	_change_scene(SCENE_BATTLE_MODE, SCREEN.BATTLE_MODE)
+
+
+## 局域网对战大厅（选牌组 / 搜索对手 / 发起挑战）。
+func go_to_lan_battle() -> void:
+	_change_scene(SCENE_LAN_BATTLE, SCREEN.LAN_BATTLE)
 
 
 func go_to_battle() -> void:

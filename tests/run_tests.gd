@@ -22,6 +22,7 @@ const TEST_SCRIPTS: Array[String] = [
 	"res://tests/test_death_timing.gd",
 	"res://tests/test_zone_passive.gd",
 	"res://tests/test_doc_examples.gd",
+	"res://tests/test_lan_battle.gd",
 	"res://tests/test_recommended_decks.gd",
 	"res://tests/test_effect_parser.gd",
 	"res://tests/test_effect_runner.gd",
