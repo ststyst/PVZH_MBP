@@ -399,12 +399,12 @@ shuffle_buried_positions(hero)
 | `move_entity(target, column, slot)` | 实体、列(0~4)、位置(0 普通 / 1 组队) | 直接移动；成功触发 `position_changed` |
 | `move_entity_by(target, column_delta)` | 实体、相对列偏移 | 沿列方向相对移动（负数向左），保持原格位；不合法时静默失败 |
 | `set_attack(target, value)` | 实体、数值 | 直接把攻击力设为 value（不低于 0），用于“基础攻击力变为 X” |
-| `transform_into(target, source)` | 目标实体、来源实体 | 把 target 变形为 source 这张牌（原位置召唤同名牌；target 与 source 相同则不做） |
+| `transform_into(target, source)` | 目标实体、来源实体 | 把 target 变形为 source 这张牌（原位置召唤同名牌；target 与 source 相同则不做）。新实体会**正常触发 `enter` 异能** |
 | `transform(target, filter)` | 实体、卡牌筛选 | 移除目标并在原位置召唤符合筛选的随机实体（触发 `transformed`） |
 | `transform_hand(side, old_filter, new_filter)` | 阵营、旧筛选、新筛选 | 把符合旧筛选的手牌替换为新筛选的随机牌（触发 `hand_transformed`） |
 | `shuffle_buried_positions(target)` | 英雄 | 随机打乱该阵营墓碑的列位置 |
 | `choose_column()` | — | 锦囊：要求玩家选择一列（`chosen_column` 生效） |
-| `choose(count, selector)` | 数量、选择器 | 声明由玩家选择最多 N 个目标（`chosen` 为目标数组），见第 5 节 |
+| `choose(count, selector)` | 数量、选择器 | 声明由玩家选择最多 N 个目标（`chosen` 为目标数组），见第 5 节。**没有玩家选择流程的入场（变形 / 效果召唤 / AI）会自动随机选出 N 个**，不会静默失效 |
 
 ### 4.7 光环与特殊声明
 

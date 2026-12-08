@@ -224,17 +224,17 @@ func give_keyword(target, keyword: String, value: int = 0) -> void:
 	_record("give_keyword", {"target": target, "keyword": keyword, "value": value})
 
 
-func environment_grant_keyword(keyword: String, value: int, side_filter: String) -> void:
+func environment_grant_keyword(keyword: String, value: int, side_filter: String, filter_text: String = "") -> void:
 	_record("environment_grant_keyword", {"keyword": keyword, "value": value, "side": side_filter})
 
 
-func environment_grant_keyword_persistent(keyword: String, value: int, side_filter: String) -> void:
+func environment_grant_keyword_persistent(keyword: String, value: int, side_filter: String, filter_text: String = "") -> void:
 	_record("environment_grant_keyword_persistent", {
 		"keyword": keyword, "value": value, "side": side_filter,
 	})
 
 
-func environment_grant_stats(attack: int, health: int, shield: int, side_filter: String) -> void:
+func environment_grant_stats(attack: int, health: int, shield: int, side_filter: String, filter_text: String = "") -> void:
 	_record("environment_grant_stats", {
 		"attack": attack, "health": health, "shield": shield, "side": side_filter,
 	})

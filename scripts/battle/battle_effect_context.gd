@@ -947,6 +947,22 @@ func choose_targets(count: int, selector: String) -> bool:
 	if chosen_targets.size() > maxi(count, 0):
 		return false
 	var candidates: Array = resolve_selector(selector)
+	# 没有玩家选择流程的入场（变形 / 效果召唤 / AI）：自动随机选出目标，
+	# 否则「入场时选择一个目标」的异能在这些路径上会静默不生效。
+	if chosen_targets.is_empty() and count > 0 and not candidates.is_empty():
+		var pool: Array = candidates.duplicate()
+		for index: int in range(pool.size() - 1, 0, -1):
+			var swap_index: int = engine.rng.randi_range(0, index)
+			var swap_value: Variant = pool[index]
+			pool[index] = pool[swap_index]
+			pool[swap_index] = swap_value
+		chosen_targets = pool.slice(0, mini(count, pool.size()))
+		var chooser_label: String = "技能"
+		if _self_handle is BattleEntity:
+			chooser_label = (_self_handle as BattleEntity).display_name()
+		elif not source_name.is_empty():
+			chooser_label = source_name
+		engine._log("%s 自动选择入场目标 %d 个（无玩家选择流程）" % [chooser_label, chosen_targets.size()])
 	var seen: Dictionary = {}
 	for handle: Variant in chosen_targets:
 		if not candidates.has(handle):
