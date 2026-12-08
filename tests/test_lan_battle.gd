@@ -111,3 +111,27 @@ func test_duplicate_commands_are_ignored() -> void:
 	lan.call("_handle_remote_command", {"t": "cmd", "seq": 3, "action": "end_phase", "payload": {}})
 	assert_eq(int(lan.get("_applied_actions")), 3, "跳号命令接受并把计数对齐到对方")
 	lan.free()
+func test_fingerprint_mismatch_detection() -> void:
+	var mine: String = "proto=1|cards=76:11|heroes=5:22|mode=33|server=44"
+	assert_eq(LanBattleScript.fingerprint_mismatch(mine, mine), "", "完全一致时没有差异")
+	assert_true(
+		LanBattleScript.fingerprint_mismatch(mine, "").contains("过旧"),
+		"对方没有指纹时应提示客户端过旧"
+	)
+	var card_diff: String = "proto=1|cards=76:99|heroes=5:22|mode=33|server=44"
+	assert_eq(LanBattleScript.fingerprint_mismatch(mine, card_diff), "卡表", "卡表不同应只报卡表")
+	var multi: String = "proto=1|cards=76:99|heroes=5:22|mode=77|server=44"
+	assert_eq(
+		LanBattleScript.fingerprint_mismatch(mine, multi), "卡表、玩法配置",
+		"多项不同应按顺序列出"
+	)
+
+
+func test_build_fingerprint_is_stable_without_tree() -> void:
+	var lan: Node = LanBattleScript.new()
+	var first: String = lan.call("build_fingerprint")
+	var second: String = lan.call("build_fingerprint")
+	assert_true(first.begins_with("proto="), "指纹应以协议版本开头：%s" % first)
+	assert_eq(first, second, "同一实例两次构建应一致")
+	assert_true(first.contains("cards="), "应包含卡表段：%s" % first)
+	lan.free()

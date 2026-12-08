@@ -626,6 +626,7 @@ func _build_match_request() -> Dictionary:
 		"deck_ids": _profile.get("deck_ids", []),
 		"allow_same": bool(_profile.get("allow_same", false)),
 		"password": _challenge_password,
+		"fingerprint": build_fingerprint(),
 	}
 
 
@@ -660,6 +661,11 @@ func _handle_match_request(message: Dictionary) -> void:
 	if int(message.get("v", 0)) != PROTOCOL_VERSION:
 		_send_message({"t": "match_reject", "reason": "协议版本不一致。"})
 		return
+	# 版本/规则指纹：卡表、英雄表、玩法配置、服务器规则有任何不同都直接拒绝。
+	var fingerprint_problem: String = fingerprint_mismatch(build_fingerprint(), str(message.get("fingerprint", "")))
+	if not fingerprint_problem.is_empty():
+		_send_message({"t": "match_reject", "reason": "双方版本不一致（%s不同），请两边更新到同一版本再联机。" % fingerprint_problem})
+		return
 	# 房间口令：设了口令的房间只接受口令正确的挑战。
 	if not _room_password.is_empty() and str(message.get("password", "")) != _room_password:
 		_send_message({"t": "match_reject", "reason": "房间口令不正确。"})
@@ -693,6 +699,7 @@ func _handle_match_request(message: Dictionary) -> void:
 		"seed": seed_value,
 		"host_side": str(sides.get("host_side", "")),
 		"challenger_side": str(sides.get("challenger_side", "")),
+		"fingerprint": build_fingerprint(),
 		"host": {
 			"name": str(_profile.get("name", "")),
 			"hero_id": str(_profile.get("hero_id", "")),
@@ -715,6 +722,11 @@ func _handle_match_request(message: Dictionary) -> void:
 
 func _handle_match_accept(message: Dictionary) -> void:
 	if _mode != Mode.CHALLENGING:
+		return
+	# 房主那侧也校验过；这里再核一次，防止房主是旧版本。
+	var fingerprint_problem: String = fingerprint_mismatch(build_fingerprint(), str(message.get("fingerprint", "")))
+	if not fingerprint_problem.is_empty():
+		_abort_challenge("双方版本不一致（%s不同），请两边更新到同一版本再联机。" % fingerprint_problem)
 		return
 	var host: Dictionary = message.get("host", {})
 	_start_match(
@@ -898,6 +910,97 @@ func _handle_opponent_lost(reason: String) -> void:
 
 
 # ----- 工具 -----
+
+## 双方的版本/规则指纹：卡表 + 英雄表 + 玩法配置 + 服务器规则。
+## 握手时交换，不一致直接拒绝，避免「打起来才发现不同步」。
+func build_fingerprint() -> String:
+	var card_segment: String = "0:0"
+	var hero_segment: String = "0:0"
+	var mode_segment: String = "none"
+	if is_inside_tree():
+		var database: Node = get_tree().root.get_node_or_null("CardDatabase")
+		if database != null:
+			var raw_cards: Variant = database.get("cards")
+			if raw_cards is Dictionary:
+				var card_ids: Array = []
+				for card_id: Variant in (raw_cards as Dictionary).keys():
+					card_ids.append(str(card_id))
+				card_ids.sort()
+				var card_parts: Array[String] = []
+				for card_id: String in card_ids:
+					var card: CardData = (raw_cards as Dictionary).get(card_id, null)
+					if card == null:
+						continue
+					card_parts.append("%s|%s|%d|%d|%d|%d|%s|%s" % [
+						card_id, card.kind, card.cost, card.attack, card.health, card.shield,
+						",".join(card.keywords), ",".join(card.tribes),
+					])
+				card_segment = "%d:%d" % [card_ids.size(), hash("|".join(card_parts))]
+		var hero_database: Node = get_tree().root.get_node_or_null("HeroDatabase")
+		if hero_database != null:
+			var hero_ids: Array = hero_database.call("all_hero_ids")
+			var hero_parts: Array[String] = []
+			for hero_id: Variant in hero_ids:
+				var hero: HeroData = hero_database.call("get_hero", str(hero_id))
+				if hero == null:
+					continue
+				hero_parts.append("%s|%s|%s" % [str(hero_id), hero.faction, ",".join(hero.classes)])
+			hero_parts.sort()
+			hero_segment = "%d:%d" % [hero_parts.size(), hash("|".join(hero_parts))]
+		var mode_manager: Node = get_tree().root.get_node_or_null("ModeManager")
+		if mode_manager != null:
+			var mode: GameModeConfig = mode_manager.call("get_mode")
+			if mode != null:
+				mode_segment = str(hash("%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d" % [
+					mode.player_hero_max_health, mode.enemy_hero_max_health,
+					mode.player_initial_energy, mode.enemy_initial_energy,
+					mode.player_initial_draw, mode.enemy_initial_draw,
+					mode.hand_limit, mode.energy_cap, mode.phase_time_limit_seconds,
+					mode.player_draw_per_turn, mode.enemy_draw_per_turn, mode.charge_shield_max,
+				]))
+	var server_segment: String = str(hash("%d|%s|%s" % [
+		ServerConfig.effect_resolution_limit(),
+		str(ServerConfig.protected_environments()),
+		str(ServerConfig.environment_keyword_filters()),
+	]))
+	return "proto=%d|cards=%s|heroes=%s|mode=%s|server=%s" % [
+		PROTOCOL_VERSION, card_segment, hero_segment, mode_segment, server_segment,
+	]
+
+
+## 比较两份指纹：返回空串表示一致，否则返回「哪几项不同」的中文描述。
+static func fingerprint_mismatch(mine: String, theirs: String) -> String:
+	if theirs.strip_edges().is_empty():
+		return "对方客户端过旧（没有版本指纹）"
+	if mine == theirs:
+		return ""
+	return describe_fingerprint_diff(mine, theirs)
+
+
+static func describe_fingerprint_diff(mine: String, theirs: String) -> String:
+	var labels: Dictionary = {
+		"proto": "协议版本", "cards": "卡表", "heroes": "英雄表",
+		"mode": "玩法配置", "server": "服务器规则",
+	}
+	var a: Dictionary = _fingerprint_segments(mine)
+	var b: Dictionary = _fingerprint_segments(theirs)
+	var diffs: Array[String] = []
+	for key: String in ["proto", "cards", "heroes", "mode", "server"]:
+		if str(a.get(key, "")) != str(b.get(key, "")):
+			diffs.append(str(labels.get(key, key)))
+	if diffs.is_empty():
+		return "未知差异"
+	return "、".join(diffs)
+
+
+static func _fingerprint_segments(text: String) -> Dictionary:
+	var result: Dictionary = {}
+	for part: String in text.split("|"):
+		var index: int = part.find("=")
+		if index <= 0:
+			continue
+		result[part.substr(0, index)] = part.substr(index + 1)
+	return result
 
 ## 分边：阵营不同时各自用自己的阵营；同阵营时按种子随机分 p/z。
 static func resolve_sides(host_faction: String, challenger_faction: String, seed_value: int) -> Dictionary:
