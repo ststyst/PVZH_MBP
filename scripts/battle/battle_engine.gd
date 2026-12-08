@@ -119,6 +119,11 @@ var _effect_limit_hit: bool = false
 var _first_strike_used_this_round: Dictionary = {}
 ## 广域打击的狂热追击深度（防止无限连锁）。
 var _wide_frenzy_depth: int = 0
+
+## 即时死亡判定开关：>0 时暂停即时判定（战斗阶段逐列“实体互击”沿用列结算，机制不变）。
+var _defer_immediate_deaths: int = 0
+## 死亡结算重入深度：内层不再重复扫描，由外层的扫描循环再次捡起。
+var _death_resolution_depth: int = 0
 ## 临时 Buff（卡牌能力施加，回合结束时移除）：entity_id -> [{attack, health, shield, buff_id}]
 var temp_buff_grants: Dictionary = {}
 
@@ -158,6 +163,8 @@ func setup(
 	_special_turn_end_resolved = false
 	_special_resolving = false
 	temp_buff_grants.clear()
+	_defer_immediate_deaths = 0
+	_death_resolution_depth = 0
 	environments.clear()
 	environment_labels.clear()
 	for entry: Variant in DEFAULT_ENVIRONMENTS:
@@ -2110,6 +2117,7 @@ func _clear_environment_stat_grants(column: int) -> void:
 		entity.health = clampi(entity.health - int(grant.get("health", 0)), 0, entity.max_health)
 		entity.shield = maxi(entity.shield - int(grant.get("shield", 0)), 0)
 	environment_stat_grants.erase(column)
+	_resolve_deaths_now()
 
 
 func grant_environment_stats(
@@ -2134,6 +2142,7 @@ func grant_environment_stats(
 	environment_stat_defs[column] = defs
 	for entity: BattleEntity in entities.duplicate():
 		_apply_environment_stats_to_entity(entity, column)
+	_resolve_deaths_now()
 
 
 func _apply_environment_stats_to_entity(entity: BattleEntity, column: int) -> void:
@@ -2177,6 +2186,7 @@ func _remove_entity_environment_stats(entity: BattleEntity, column: int) -> void
 		entity.health = clampi(entity.health - int(grant.get("health", 0)), 0, entity.max_health)
 		entity.shield = maxi(entity.shield - int(grant.get("shield", 0)), 0)
 	environment_stat_grants[column] = kept
+	_resolve_deaths_now()
 
 
 func remove_entity_handle(handle: Variant) -> bool:
@@ -2219,6 +2229,8 @@ func change_max_health_handle(handle: Variant, delta: int) -> void:
 	changed.emit()
 	if handle is BattleEntity:
 		display_state_changed.emit(handle)
+	# 生命上限变动（可能把当前生命压到 0）事件结算完 → 立刻做死亡判定。
+	_resolve_deaths_now()
 
 
 func _battle_over() -> bool:
@@ -2360,6 +2372,8 @@ func damage_entity(entity: BattleEntity, amount: int, source_keywords: Array = [
 		display_state_changed.emit(entity)
 	if source_keywords.has("frost") and damage > 0:
 		apply_buff_handle(entity, "frozen", 1)
+	# 受伤事件（damaged / health_changed / 反伤等）结算完 → 立刻做死亡判定。
+	_resolve_deaths_now()
 	return damage
 
 
@@ -2905,6 +2919,8 @@ func buff_handle(handle: Variant, attack_delta: int, health_delta: int) -> void:
 			entity.remove_buff("invincible")
 		entity.health = 0
 	display_state_changed.emit(entity)
+	# 生命值减益事件结算完 → 立刻做死亡判定。
+	_resolve_deaths_now()
 
 
 ## 临时 Buff：攻/血/防御增益 + 可选临时词缀，回合结束时整体移除。
@@ -3196,6 +3212,8 @@ func destroy_handle(handle: Variant, spell_immune_block: bool = false) -> void:
 		var state: BattlePlayerState = players.get(handle.substr(5), null)
 		if state != null:
 			state.hero_health = 0
+	# 消灭类效果结算完 → 立刻做死亡判定（英雄归零交给 _check_game_over）。
+	_resolve_deaths_now()
 
 
 func gain_energy(side: String, amount: int) -> void:
@@ -3418,6 +3436,14 @@ func finish_combat_resolution() -> void:
 
 
 func _combat_column(column: int) -> void:
+	# 战斗阶段的“每一列实体互击”保持原机制：先让整列第一轮攻击都发生，再统一结算死亡。
+	# 因此在这段范围内暂停即时死亡判定，死亡仍由下方的 _flush_column_deaths 统一处理。
+	_defer_immediate_deaths += 1
+	_combat_column_impl(column)
+	_defer_immediate_deaths -= 1
+
+
+func _combat_column_impl(column: int) -> void:
 	var attackers: Array[BattleEntity] = []
 	attackers.append_array(alive_entities(column, SIDE_Z))
 	attackers.append_array(alive_entities(column, SIDE_P))
@@ -3578,7 +3604,11 @@ func _execute_wide_attack(attacker: BattleEntity, extra_attack: bool) -> void:
 func force_entity_attack(attacker: BattleEntity) -> bool:
 	if _battle_over() or attacker == null or not attacker.alive or attacker.is_frozen() or attacker.is_buried() or _attack_power(attacker) < 1:
 		return false
+	# 一个攻击动作内的 attacked / attack / after_attack 事件结算完再判死亡，
+	# 随后立刻结算（不等整个阶段或整列）。
+	_defer_immediate_deaths += 1
 	_execute_attack_action(attacker, true)
+	_defer_immediate_deaths -= 1
 	_flush_column_deaths(attacker.column)
 	# 注意：不在这里清理冰冻/无敌。它们只在战斗阶段每一列的战斗结算完成后解除；
 	# 战斗阶段之外的强制攻击不属于列结算，不应改变这些状态。
@@ -3763,9 +3793,27 @@ func _resolve_turn_end() -> void:
 	_remove_temp_buffs_at_turn_end()
 
 
+## 即时死亡判定：在“造成生命值变化的效果”（伤害/消灭/生命值减益/生命上限减益）
+## 结算完它自己触发的事件之后立刻调用。除战斗阶段内“每一列实体互击”沿用列结算外，
+## 其它任何时候（其它回合阶段、战斗阶段开始/结束、能力结算中）都应立刻处理死亡。
+func _resolve_deaths_now() -> void:
+	if _defer_immediate_deaths > 0 or _death_resolution_depth > 0:
+		return
+	if _battle_over():
+		return
+	for entity: BattleEntity in entities:
+		if entity.alive and entity.health < 1:
+			_flush_deaths()
+			return
+	# 没有实体死亡时，英雄仍可能因消灭类效果归零，需要做胜负判定。
+	_check_game_over()
+
+
 func _flush_deaths() -> void:
 	if _battle_over():
 		return
+	_death_resolution_depth += 1
+	var refreshed: bool = false
 	for _guard: int in range(10):
 		var dead: Array[BattleEntity] = []
 		for entity: BattleEntity in entities:
@@ -3782,8 +3830,14 @@ func _flush_deaths() -> void:
 				_fire_event("die", entity)
 				_trigger_zone_ally_death(entity)
 			entities.erase(entity)
-	_refresh_all_counter_bonuses()
-	_refresh_auras()
+		# 光环/克制加成随死亡变化，可能让别的实体也掉到 0 以下：刷新后继续扫描。
+		_refresh_all_counter_bonuses()
+		_refresh_auras()
+		refreshed = true
+	if not refreshed:
+		_refresh_all_counter_bonuses()
+		_refresh_auras()
+	_death_resolution_depth -= 1
 	_check_game_over()
 
 
@@ -3800,6 +3854,7 @@ func _death_effect_repeat_count(dead: BattleEntity) -> int:
 func _flush_single_death(entity: BattleEntity) -> void:
 	if entity == null or not entity.alive or entity.health > 0:
 		return
+	_death_resolution_depth += 1
 	entity.alive = false
 	_log("%s 死亡" % entity.display_name())
 	_emit_animation_cue("die", entity, null)
@@ -3810,12 +3865,15 @@ func _flush_single_death(entity: BattleEntity) -> void:
 	entities.erase(entity)
 	_refresh_all_counter_bonuses()
 	_refresh_auras()
+	_death_resolution_depth -= 1
 	_check_game_over()
 
 
 func _flush_column_deaths(column: int) -> void:
 	if _battle_over():
 		return
+	_death_resolution_depth += 1
+	var refreshed: bool = false
 	for _guard: int in range(10):
 		var dead: Array[BattleEntity] = []
 		for entity: BattleEntity in entities:
@@ -3832,8 +3890,13 @@ func _flush_column_deaths(column: int) -> void:
 				_fire_event("die", entity)
 				_trigger_zone_ally_death(entity)
 			entities.erase(entity)
-	_refresh_all_counter_bonuses()
-	_refresh_auras()
+		_refresh_all_counter_bonuses()
+		_refresh_auras()
+		refreshed = true
+	if not refreshed:
+		_refresh_all_counter_bonuses()
+		_refresh_auras()
+	_death_resolution_depth -= 1
 	_check_game_over()
 
 

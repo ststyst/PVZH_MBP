@@ -327,7 +327,7 @@ shuffle_buried_positions(hero)
 | `heal(target, amount)` | 目标、数值 | 治疗，不超过上限 |
 | `gain_shield(target, amount)` | 目标、数值 | 加防御（`shield`） |
 | `gain_max_health(target, delta)` | 目标、增减值 | 修改生命上限（实体或英雄） |
-| `destroy(target)` | 目标 | 消灭（走死亡流程，触发 `die`） |
+| `destroy(target)` | 目标 | 消灭：把生命设为 0，该效果的事件结算完**立刻**判定死亡（触发 `die`） |
 | `remove_entity(target)` | 目标 | 移出战场，**不触发死亡/亡语** |
 | `deal_damage_each(target, d1[, d2, …])` | 目标数组、伤害序列 | 目标逐个承受对应伤害；伤害列表不够时重复最后一个 |
 | `damage_column(amount[, offset])` | 数值、可选相对列偏移 | 对基准列偏移位置结算：该列没有敌方实体则打敌方英雄，否则打更靠前的敌方实体 |
@@ -997,6 +997,7 @@ when enter:
 19. **标志物不是 Buff**：它挂在英雄身上、没有自动 UI 显示、不会自动消耗；新增内置标志物要同时改引擎常量、清理时机、测试与 `BattleRules.md` 的登记表。
 20. **墓碑**：`tombstone_enter` 触发时**不会**触发 `enter`；揭示时先 `tombstone_reveal` 再 `enter`；用 `apply_buff(target, 'buried')` 手动埋入不会触发 `tombstone_enter`。
 21. **阶段与墓碑的顺序**：`spell_phase_start` 先于墓碑揭示，所以在该事件的处理里 `for_each(all_buried)` / `buried_in_column` 仍能看到墓碑（此时尚未揭示）。
+22. **死亡的判定时机（2026-12-08）**：除战斗阶段「每列实体互击」仍是整列攻击完再统一结算死亡外，其它任何时候（其它阶段、战斗阶段开始/结束、强制攻击的 `after_attack` 之后、能力结算中）实体一旦满足死亡条件（受伤 / `destroy` / 生命值或生命上限减益 / 环境数值回退 / 临时 Buff 移除），都会在该效果的事件结算完**立刻死亡并离场**。所以同一个能力里后续的 `for_each` / 追加伤害 / `buff_stats` 不会再作用到已死的实体，`all_enemies` 之类查询也立刻看不到它。
 
 ---
 
