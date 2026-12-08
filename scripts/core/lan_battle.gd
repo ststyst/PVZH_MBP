@@ -40,6 +40,8 @@ const CHALLENGE_TIMEOUT_SECONDS: float = 6.0
 const HEARTBEAT_INTERVAL_SECONDS: float = 1.0
 const DISCONNECT_TIMEOUT_SECONDS: float = 8.0
 const MAX_FRAME_BYTES: int = 512 * 1024
+## 联机对局日志目录（每局一个文件，方便排查不同步）。
+const LOG_DIR: String = "user://lan_logs"
 ## 联机设置文件（用户可编辑）：{"tcp_port": 0 或固定端口, "room_password": ""}
 const SETTINGS_PATH: String = "user://lan_settings.json"
 
@@ -88,6 +90,9 @@ var _battle_attached: bool = false
 var _pending_commands: Array = []
 ## 当前是否处于「状态不一致」警告中（下次比对一致会自动恢复）。
 var _desync_active: bool = false
+## 当前对局日志文件（null 表示没在记录）。
+var _log_file: FileAccess = null
+var _log_path: String = ""
 
 var _status_text: String = ""
 var _status_is_error: bool = false
@@ -377,6 +382,7 @@ func end_match() -> void:
 
 
 func close_all() -> void:
+	end_match_log()
 	_mode = Mode.IDLE
 	_peers.clear()
 	_peer_by_key.clear()
@@ -776,6 +782,7 @@ func _start_match(
 	_mode = Mode.MATCH
 	_connected = true
 	_is_server_peer = not is_challenger
+	start_match_log()
 	_last_rx_msec = Time.get_ticks_msec()
 	_heartbeat_elapsed = 0.0
 	_applied_actions = 0
@@ -814,6 +821,7 @@ func send_command(action: String, payload: Dictionary = {}) -> void:
 	if _mode != Mode.MATCH:
 		return
 	_applied_actions += 1
+	append_match_log("→ cmd seq=%d %s %s" % [_applied_actions, action, str(payload)])
 	_send_message({"t": "cmd", "seq": _applied_actions, "action": action, "payload": payload})
 
 
@@ -822,6 +830,7 @@ func send_state_hash(digest: String) -> void:
 	if _mode != Mode.MATCH:
 		return
 	_local_hashes[_applied_actions] = digest
+	append_match_log("→ hash n=%d %s" % [_applied_actions, digest])
 	_send_message({"t": "hash", "n": _applied_actions, "digest": digest})
 	_check_desync(_applied_actions)
 
@@ -856,6 +865,7 @@ func _handle_remote_command(message: Dictionary) -> void:
 	if seq != expected:
 		print("[net] 命令跳号：收到 seq=%d，期望 %d（中间丢了命令，双方可能已经分叉）" % [seq, expected])
 	_applied_actions = seq
+	append_match_log("← cmd seq=%d %s %s" % [seq, str(message.get("action", "")), str(message.get("payload", {}))])
 	remote_command.emit(str(message.get("action", "")), message.get("payload", {}))
 
 
@@ -864,6 +874,7 @@ func _handle_remote_hash(message: Dictionary) -> void:
 	if n < 0:
 		return
 	_remote_hashes[n] = str(message.get("digest", ""))
+	append_match_log("← hash n=%d %s" % [n, str(message.get("digest", ""))])
 	_check_desync(n)
 
 
@@ -875,11 +886,15 @@ func _check_desync(n: int) -> void:
 	_remote_hashes.erase(n)
 	_local_hashes.erase(n)
 	if mine == theirs:
+		append_match_log("== 第 %d 步同步恢复正常" % n)
 		# 同步恢复：清掉警告，别让一次瞬时不一致把状态条永久钉在「警告」上。
 		if _desync_active:
 			_desync_active = false
 			sync_state_changed.emit(false)
 		return
+	append_match_log("!! 第 %d 步状态不一致：%s" % [n, describe_digest_diff(mine, theirs)])
+	append_match_log("   本地=%s" % mine)
+	append_match_log("   对方=%s" % theirs)
 	print("[net] 第 %d 步状态不一致：%s" % [n, describe_digest_diff(mine, theirs)])
 	if not _desync_active:
 		_desync_active = true
@@ -906,6 +921,7 @@ func _handle_opponent_lost(reason: String) -> void:
 	_mode = Mode.IDLE
 	_close_sockets()
 	_set_status(reason, true)
+	append_match_log("-- 对手断开：%s" % reason)
 	opponent_lost.emit(reason)
 
 
@@ -1002,6 +1018,47 @@ static func _fingerprint_segments(text: String) -> Dictionary:
 		result[part.substr(0, index)] = part.substr(index + 1)
 	return result
 
+# ----- 对局日志（debug 用） -----
+
+## 开始记录一局联机日志（每局一个文件；dir_path 供测试覆盖目录）。
+func start_match_log(tag: String = "", dir_path: String = LOG_DIR) -> void:
+	end_match_log()
+	DirAccess.make_dir_recursive_absolute(dir_path)
+	var stamp: String = Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
+	var role_tag: String = tag if not tag.is_empty() else ("host" if _is_server_peer else "challenger")
+	_log_path = "%s/match_%s_%s.log" % [dir_path, stamp, role_tag]
+	_log_file = FileAccess.open(_log_path, FileAccess.WRITE)
+	if _log_file == null:
+		_log_path = ""
+		return
+	append_match_log("=== 联机对局开始 ===")
+	append_match_log("角色=%s 种子=%d 我方=%s 对手=%s" % [
+		role_tag, int(_match_info.get("battle_seed", 0)),
+		str(_match_info.get("player_side", "")), _opponent_name,
+	])
+	append_match_log("本地指纹=%s" % build_fingerprint())
+	print("[net] 本局联机日志：%s" % ProjectSettings.globalize_path(_log_path))
+
+
+## 往当前对局日志追加一行（没有在记录就忽略）。
+func append_match_log(text: String) -> void:
+	if _log_file == null:
+		return
+	_log_file.store_line("[%s] %s" % [Time.get_time_string_from_system(), text])
+	_log_file.flush()
+
+
+func get_match_log_path() -> String:
+	return _log_path
+
+
+func end_match_log() -> void:
+	if _log_file != null:
+		_log_file.store_line("[%s] === 对局日志结束 ===" % Time.get_time_string_from_system())
+		_log_file.close()
+		_log_file = null
+	_log_path = ""
+
 ## 分边：阵营不同时各自用自己的阵营；同阵营时按种子随机分 p/z。
 static func resolve_sides(host_faction: String, challenger_faction: String, seed_value: int) -> Dictionary:
 	var host: String = host_faction.strip_edges().to_lower()
@@ -1026,6 +1083,7 @@ func _decode(packet: PackedByteArray) -> Dictionary:
 
 
 func _set_status(text: String, is_error: bool) -> void:
+	append_match_log("status: %s%s" % [text, "（错误）" if is_error else ""])
 	_status_text = text
 	_status_is_error = is_error
 	status_changed.emit(text, is_error)

@@ -2131,6 +2131,7 @@ func _resolve_special_target(target: Dictionary) -> void:
 
 
 func _on_game_finished(winner_side: String) -> void:
+	_dump_engine_tail(60)
 	_game_over_overlay.visible = true
 	if winner_side == player_side:
 		_game_over_label.text = "胜利！"
@@ -2262,6 +2263,19 @@ func _on_latency_changed(milliseconds: int) -> void:
 func _on_desync_detected(detail: String) -> void:
 	_set_status("联机同步警告：%s" % detail, true)
 	_update_network_status()
+	LanBattle.append_match_log("!! 本地完整摘要=%s" % _state_digest())
+	if engine != null:
+		for side: String in ["p", "z"]:
+			var state: BattlePlayerState = engine.players.get(side, null)
+			if state == null:
+				continue
+			var hand_ids: Array = []
+			for instance: BattleCardInstance in state.hand:
+				hand_ids.append(str(instance.card_id))
+			LanBattle.append_match_log("   %s 手牌=%d 牌库=%d 费用=%d ids=%s" % [
+				side, state.hand_count(), state.deck_count(), int(state.energy), str(hand_ids),
+			])
+	_dump_engine_tail(18)
 
 
 func _on_sync_state_changed(_in_desync: bool) -> void:
@@ -2283,8 +2297,31 @@ func _on_opponent_lost(reason: String) -> void:
 func _net_send(action: String, payload: Dictionary = {}) -> void:
 	if not _is_network or _net_lost:
 		return
+	LanBattle.append_match_log("UI 发送 %s %s" % [action, str(payload)])
+	if engine != null:
+		LanBattle.append_match_log("   本地摘要=%s" % _state_digest())
 	LanBattle.send_command(action, payload)
 	LanBattle.send_state_hash(_state_digest())
+
+
+## 记录远端命令在本地的执行结果（play_card 这类会返回 {ok,message}）。
+## 把引擎日志末尾若干条写进联机日志（debug 用）。
+func _dump_engine_tail(count: int) -> void:
+	if engine == null:
+		return
+	LanBattle.append_match_log("-- 引擎日志末尾 %d 条 --" % count)
+	var start_index: int = maxi(engine.log_entries.size() - count, 0)
+	for index: int in range(start_index, engine.log_entries.size()):
+		LanBattle.append_match_log("   [引擎] %s" % str(engine.log_entries[index]))
+
+
+func _log_remote_result(action: String, result: Variant) -> void:
+	if not result is Dictionary:
+		return
+	var data: Dictionary = result
+	LanBattle.append_match_log("   远端 %s ok=%s msg=%s" % [
+		action, str(data.get("ok", true)), str(data.get("message", "")),
+	])
 
 
 ## 收到对手动作：在本地引擎上按相同顺序执行一次（双端锁步）。
@@ -2299,9 +2336,15 @@ func _on_remote_command(action: String, payload: Dictionary) -> void:
 		"mulligan_confirm":
 			engine.confirm_mulligan(other_side)
 		"play_card":
-			engine.play_card(other_side, hand_index, _deserialize_target(payload.get("target", {})))
+			_log_remote_result(
+				action,
+				engine.play_card(other_side, hand_index, _deserialize_target(payload.get("target", {}))),
+			)
 		"play_card_deferred":
-			engine.play_card(other_side, hand_index, _deserialize_target(payload), true)
+			_log_remote_result(
+				action,
+				engine.play_card(other_side, hand_index, _deserialize_target(payload), true),
+			)
 		"resolve_enter":
 			var entity: BattleEntity = _entity_at(
 				int(payload.get("column", -1)), other_side, int(payload.get("slot", -1))
@@ -2310,6 +2353,13 @@ func _on_remote_command(action: String, payload: Dictionary) -> void:
 				engine.resolve_pending_enter(
 					entity, _deserialize_target(payload).get("handles", [])
 				)
+				LanBattle.append_match_log("   远端 resolve_enter 已结算：%s @%d/%d" % [
+					entity.display_name(), entity.column, entity.slot,
+				])
+			else:
+				LanBattle.append_match_log("   !! 远端 resolve_enter 找不到实体：列 %d 位 %d" % [
+					int(payload.get("column", -1)), int(payload.get("slot", -1)),
+				])
 		"end_phase":
 			engine.end_phase(other_side)
 		"special_hand":
