@@ -2322,6 +2322,9 @@ func _log_remote_result(action: String, result: Variant) -> void:
 	LanBattle.append_match_log("   远端 %s ok=%s msg=%s" % [
 		action, str(data.get("ok", true)), str(data.get("message", "")),
 	])
+	if not bool(data.get("ok", true)):
+		# 对端执行失败 = 两端状态必然分叉，立刻当作不同步上报，别等摘要比对。
+		LanBattle.note_desync("远端命令执行失败：%s %s" % [action, str(data.get("message", ""))])
 
 
 ## 收到对手动作：在本地引擎上按相同顺序执行一次（双端锁步）。
@@ -2336,6 +2339,8 @@ func _on_remote_command(action: String, payload: Dictionary) -> void:
 		"mulligan_confirm":
 			engine.confirm_mulligan(other_side)
 		"play_card":
+			var remote_card: CardData = engine.hand_card(other_side, hand_index)
+			LanBattle.append_match_log("   远端手牌[%d]=%s" % [hand_index, remote_card.card_id if remote_card != null else "<无>"])
 			_log_remote_result(
 				action,
 				engine.play_card(other_side, hand_index, _deserialize_target(payload.get("target", {}))),

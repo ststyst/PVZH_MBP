@@ -175,8 +175,14 @@ func setup(
 	for column: int in range(COLUMN_COUNT):
 		environment_owners[column] = ""
 	var enemy_side: String = opposite_side(player_side)
-	players[player_side] = _create_player(player_side, player_hero, player_deck)
-	players[enemy_side] = _create_player(enemy_side, enemy_hero, enemy_deck)
+	# 建玩家/洗牌的**顺序固定为 p → z**：否则房主（自己先建）和挑战者（也是自己先建）
+	# 会用同一颗种子的随机流去洗不同的牌库，导致两端牌库顺序不同（联机直接分叉）。
+	var p_hero: HeroData = player_hero if player_side == SIDE_P else enemy_hero
+	var p_deck: Array[String] = player_deck if player_side == SIDE_P else enemy_deck
+	var z_hero: HeroData = enemy_hero if player_side == SIDE_P else player_hero
+	var z_deck: Array[String] = enemy_deck if player_side == SIDE_P else player_deck
+	players[SIDE_P] = _create_player(SIDE_P, p_hero, p_deck)
+	players[SIDE_Z] = _create_player(SIDE_Z, z_hero, z_deck)
 	for side: String in [SIDE_P, SIDE_Z]:
 		var initial_draw: int = mode.initial_draw_for_faction(side)
 		draw_cards(side, initial_draw)

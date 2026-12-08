@@ -29,7 +29,8 @@ enum Mode {
 	MATCH,       ## 对局中
 }
 
-const PROTOCOL_VERSION: int = 1
+## 协议版本：引擎行为有破坏性变化时 +1（两端必须同版本才能联机）。
+const PROTOCOL_VERSION: int = 2
 const DISCOVERY_PORT_BASE: int = 45790
 const DISCOVERY_PORT_COUNT: int = 8
 const BATTLE_PORT_BASE: int = 45800
@@ -850,6 +851,17 @@ func detach_battle() -> void:
 
 func is_desync_active() -> bool:
 	return _desync_active
+
+
+## 外部（战斗界面）发现已经确定的分叉时调用：立刻置警告并记录。
+func note_desync(detail: String) -> void:
+	append_match_log("!! %s" % detail)
+	print("[net] %s" % detail)
+	if _desync_active:
+		return
+	_desync_active = true
+	sync_state_changed.emit(true)
+	desync_detected.emit(detail)
 
 
 func _handle_remote_command(message: Dictionary) -> void:
