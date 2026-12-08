@@ -2909,7 +2909,10 @@ func buff_handle(handle: Variant, attack_delta: int, health_delta: int) -> void:
 	var did_change_health: bool = entity.health != old_health
 	if did_change_attack:
 		_fire_event("attack_changed", entity)
-		_fire_zone_event(entity.side, "ally_attack_gained", entity)
+		# ally_attack_gained 只在攻击力**提升**时触发（减攻不进这个事件），
+		# 手牌/牌库的区域被动靠它做“友方加攻”类反应。
+		if entity.attack > old_attack:
+			_fire_zone_event(entity.side, "ally_attack_gained", entity)
 	if did_change_health:
 		_fire_event("health_changed", entity)
 		if health_delta > 0:

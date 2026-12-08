@@ -123,7 +123,7 @@ repeat(3):
 
 ### 2.2 区域被动：`in_hand()` / `in_deck()`
 
-实体牌可以用 `in_hand()` / `in_deck()` 声明「能力在手牌/牌库中生效」，其后跟 `when` 事件块（事件按区域触发）：
+实体牌可以用 `in_hand()` / `in_deck()` 声明「这张牌**在手牌/牌库里**时也监听战场事件」，声明写在顶层，之后跟 `when` 事件块：
 
 ```text
 in_hand()
@@ -133,8 +133,15 @@ when ally_die(zone == 'hand' and side == 'ally'):
 	reduce_cost(1)
 ```
 
-- 事件里可读 `zone` 事实（`'hand'` / `'deck'` / `'environment'` 等）。
-- 区域被动的效果作用于**这张牌的手牌/牌库实例**（`gain_attack` / `reduce_cost`），打出后折进实体数值。
+规则与边界（都有 `tests/test_zone_passive.gd` 覆盖）：
+
+- `zone` 事实是**监听者自己所在的区域**（`'hand'` / `'deck'`），不是事件目标所在的区域。`in_hand()` 里写 `zone == 'deck'` 永远不成立，反之亦然；不写 `zone` 时两种区域都会响应。
+- 事件里的 `self` = **这张牌的区域实例**（`BattleCardInstance`）。`gain_attack` / `reduce_cost` / `buff_stats(self, ...)` 改的是实例的 `attack_bonus` / `cost_delta` / `health_bonus`，**打出时折进实体**（攻/血在召唤时生效），手牌显示与 UI 也会立刻带上。
+- **同一张牌在场上时不响应这些事件**：`in_hand()` / `in_deck()` 的 `when` 块只由区域派发（`_fire_zone_event` / `_trigger_zone_ally_death`），`_fire_event` 会跳过带区域作用域的实体。所以「在手牌里加攻、打出后还想要别的能力」要分成两张牌。
+- 区域被动能收到的事件：`hand_played`（打出任意手牌后，无事件目标）、`ally_attack_gained`（友方攻击力**提升**时）、`drawn` / `environment_played`（英雄句柄为目标）、以及所有以实体为目标的战场事件（`enter` / `die` / `ally_die` / `damaged` / `attack` / `turn_start` / `turn_end` …）。**无目标的阶段事件（`*_phase_start/end`）不会派发到区域被动**。
+- 每个副本独立记账：手里有两张同名卡，只有实例自己会被加/减。
+
+真实卡牌范例见 §11.10（芦荟队长）。
 
 ### 2.3 光环：`aura_*`
 
@@ -213,7 +220,7 @@ double_death_effects()
 | `drawn` | 抽牌后 | 抽牌方英雄句柄 | |
 | `hand_played` | 打出任意手牌（含实体/锦囊/环境）后 | 无（null） | 区域事件 |
 | `environment_played` | 环境牌成功打出/放置并改变某列环境 | 打出/放置方英雄句柄 | `clear_environment` 不触发 |
-| `ally_attack_gained` | 友方实体攻击力提升 | 该友方实体 | |
+| `ally_attack_gained` | 友方实体攻击力**提升**（减攻不触发） | 该友方实体 | 由 `buff_stats` 一类改动触发；手牌/牌库被动常用 |
 | `hand_phase_start` / `hand_phase_end` | 出牌阶段开始/结束（双方各一次，z 先 p 后） | 无（null） | 用 `phase_side` 判断是哪一方的阶段 |
 | `spell_phase_start` / `spell_phase_end` | 锦囊与环境阶段开始/结束（z 方） | 无（null） | 同上 |
 | `combat_phase_start` / `combat_phase_end` | 战斗阶段开始/结束 | 无（null） | `phase_side` 为空 |
@@ -861,17 +868,43 @@ when environment_played(side == 'enemy'):
 
 ### 11.10 手牌 / 牌库被动
 
+芦荟队长（旧卡表 `aloe_captain`，2/3 稀有卡，`smarty`）——手牌被动的完整范例：
+
 ```text
 in_hand()
-
-when ally_die(zone == 'hand'):
+when hand_played:
 	gain_attack(1)
-	reduce_cost(1)
+when ally_attack_gained:
+	buff_stats(self, 0, 1)
+```
 
+- CSV 写法（`ability` 列，换行与缩进照抄）：
+
+  ```csv
+  aloe_captain,芦荟队长,entity,3,2,3,0,smarty,rare,"","","in_hand()
+  when hand_played:
+      gain_attack(1)
+  when ally_attack_gained:
+      buff_stats(self, 0, 1)","在手牌中：我方打出手牌时攻击+1；友方实体加攻时生命+1。",1,"",""
+  ```
+
+- 效果：在手里每打出一张牌（实体/锦囊/环境都算）自己 +1 攻；每次友方实体攻击力提升自己 +1 生命；打出后按加成折进实体（例如触发两次后打出就是 4/5）。
+- 只监听**自己这一方**：敌方实体死亡/加攻不会触发；`_trigger_zone_ally_death` 只扫死亡实体那一方的手牌与牌库。
+- 完整回归：`tests/test_zone_passive.gd` 的 `test_aloe_captain_full_example`（打出一张牌 + 一次加攻 → 打出实体为 3/4）。
+
+只读牌库、动手牌：
+
+```text
 in_deck()
-
 when turn_start:
 	gain_attack(1)
+```
+
+```text
+in_hand()
+when ally_die(zone == 'hand' and side == 'ally'):
+	gain_attack(1)
+	reduce_cost(1)
 ```
 
 ### 11.11 位置 / 变形
@@ -998,6 +1031,9 @@ when enter:
 20. **墓碑**：`tombstone_enter` 触发时**不会**触发 `enter`；揭示时先 `tombstone_reveal` 再 `enter`；用 `apply_buff(target, 'buried')` 手动埋入不会触发 `tombstone_enter`。
 21. **阶段与墓碑的顺序**：`spell_phase_start` 先于墓碑揭示，所以在该事件的处理里 `for_each(all_buried)` / `buried_in_column` 仍能看到墓碑（此时尚未揭示）。
 22. **死亡的判定时机（2026-12-08）**：除战斗阶段「每列实体互击」仍是整列攻击完再统一结算死亡外，其它任何时候（其它阶段、战斗阶段开始/结束、强制攻击的 `after_attack` 之后、能力结算中）实体一旦满足死亡条件（受伤 / `destroy` / 生命值或生命上限减益 / 环境数值回退 / 临时 Buff 移除），都会在该效果的事件结算完**立刻死亡并离场**。所以同一个能力里后续的 `for_each` / 追加伤害 / `buff_stats` 不会再作用到已死的实体，`all_enemies` 之类查询也立刻看不到它。
+23. **区域被动（`in_hand()` / `in_deck()`）只对「区域里的那张牌」生效**：这张牌打出后变成场上的实体，就不再响应这些 `when`（`_fire_event` 会跳过带区域作用域的实体）。想「打出后还有能力」请拆成两张牌，或把能力写在实体自己的 `when` 里。
+24. **`zone` 事实指的是监听者所在区域**，不是事件目标所在区域；`in_hand()` 里写 `zone == 'deck'` 永远不成立（§2.2）。
+25. **改完卡牌能力在游戏里没反应，先查编译包**：`CardDatabase.reload()` 优先读 `user://card_packs/compiled/official.cardpack`，只改 CSV 不重编译就等于没改。重编译见 `docs/CardCsvWorkflow.md`（开发者面板「编译官方卡牌」或 `CardSetCompiler.compile_pack`）。另外 `in_hand()` 这类**声明类语句**会随 `ability_program` 一起进编译包，往返不会丢（`tests/test_zone_passive.gd` 有专门用例）。
 
 ---
 
@@ -1017,17 +1053,22 @@ when enter:
 | 实体事件 | `_fire_event` → `run_event(context, event_name, event_entity)` |
 | 底座 `mounted` | `BaseEffectContext` → `run_event(..., "mounted", new_entity)` |
 | 环境事件 | `_fire_event` → `_fire_environment_event` → `run_event`（`turn_start`/`turn_end` 走 `_fire_environment_turn_event` 每列一次） |
+| 区域事件（`hand_played` / `ally_attack_gained`） | `_fire_zone_event(side, event, handle)` → 该阵营手牌/牌库里的 `in_hand()` / `in_deck()` 卡 |
+| 区域被动收其它战场事件 | `_fire_event` → `_trigger_scoped_zone_effects(event, event_entity)` → 事件目标所属阵营的手牌/牌库 |
+| `ally_die`（区域） | `_flush_deaths` / `_flush_column_deaths` / `_flush_single_death` → `_trigger_zone_ally_death(dead_entity)` |
 
 ### 14.3 回归测试
 
 - `tests/test_effect_parser.gd`：语法/语义校验；
 - `tests/test_effect_runner.gd`：原语执行语义；
 - `tests/test_battle_engine.gd`：整场战斗规则（事件、光环、进化、环境、延迟入场等）；
+- `tests/test_zone_passive.gd`：区域被动 `in_hand()` / `in_deck()`（含芦荟队长完整范例、编译包往返、`zone` 过滤、战斗内死亡触发）；
+- `tests/test_death_timing.gd`：死亡判定时机；
 - 无头运行：`Godot_v4.7.2-stable_win64_console.exe --headless --path <项目> --script res://tests/run_tests.gd`。
 
 ### 14.4 已知限制
 
 - **环境没有目标选择界面**：`chosen` 恒为空，`choose(...)` 在环境里拿不到目标（其余事件/原语照常可用）。
-- `in_hand()` 的 `ally_die(zone == 'hand')` 组合实测存在不触发的情况，使用前先写小样本验证。
+- **区域被动收不到无目标的阶段事件**（`*_phase_start/end`）：区域派发需要事件目标来定位阵营，阶段事件没有目标。需要按阶段反应时写在实体或环境的 `when` 里。
 - 环境牌没有目标选择，`chosen` 恒为空。
 - 实体延迟入场期间（已放下、未选完目标）该实体的 `enter` 尚未结算；此时它已可被选中/被效果命中。
