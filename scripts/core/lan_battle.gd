@@ -696,6 +696,9 @@ func _handle_match_request(message: Dictionary) -> void:
 			_send_message({"t": "match_reject", "reason": "同阵营对战需要双方都开启“允许同阵营英雄匹配”。"})
 			return
 	var seed_value: int = randi()
+	# 0 在 BattleEngine 里表示「随机种子」（会 randomize），联机必须给非 0 值。
+	while seed_value == 0:
+		seed_value = randi()
 	var sides: Dictionary = resolve_sides(my_faction, their_faction, seed_value)
 	if sides.is_empty():
 		_send_message({"t": "match_reject", "reason": "无法分配阵营。"})

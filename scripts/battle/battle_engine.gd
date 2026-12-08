@@ -2115,8 +2115,9 @@ func _random_entity_card(filter_text: String) -> CardData:
 	var has_filter: bool = not filter_text.strip_edges().is_empty()
 	if has_filter and not filter.parse(filter_text):
 		return null
-	for card_id: Variant in card_database.cards.keys():
-		var card: CardData = get_card(str(card_id))
+	# 用排过序的 id 列表，保证「随机取一张」在两端的候选顺序一致。
+	for card_id: String in card_database.all_card_ids():
+		var card: CardData = get_card(card_id)
 		if card == null or not card.is_entity():
 			continue
 		if has_filter and not filter.matches(card):
@@ -2133,8 +2134,9 @@ func _random_card_for_filter(filter_text: String) -> CardData:
 	var has_filter: bool = not filter_text.strip_edges().is_empty()
 	if has_filter and not filter.parse(filter_text):
 		return null
-	for card_id: Variant in card_database.cards.keys():
-		var card: CardData = get_card(str(card_id))
+	# 用排过序的 id 列表，保证「随机取一张」在两端的候选顺序一致。
+	for card_id: String in card_database.all_card_ids():
+		var card: CardData = get_card(card_id)
 		if card == null:
 			continue
 		if has_filter and not filter.matches(card):

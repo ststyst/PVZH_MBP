@@ -46,6 +46,8 @@ var _net_lost: bool = false
 var _net_latency_ms: int = 0
 var _net_status_label: Label = null
 var _battle_seed: int = 0
+## 战斗盘是否上下镜像：玩家是 z 时镜像，保证自己永远在下方。
+var _board_flipped: bool = false
 var _pending_card_index: int = -1
 var _pending_mode: String = ""
 var _pending_candidates: Array = []
@@ -262,6 +264,8 @@ func _ready() -> void:
 		_to_string_array(setup.get("enemy_deck_ids", [])),
 		mode,
 	)
+	# 战斗盘朝向：玩家阵营永远在下方（对手在上方）。
+	_apply_board_orientation()
 	# 联机时对手的手牌调度由对方自己确认，不能在这里替他确认。
 	if not _is_network:
 		engine.confirm_mulligan(enemy_side)
@@ -477,13 +481,46 @@ func _get_entity_view(button: Button) -> BattleEntityView:
 
 
 ## 场上实体显示层级：列越靠右越高；同列内越靠下越高，保证超格背景/插画互相遮挡正确。
+## 行号按**显示顺序**算，战斗盘镜像后 z/p 的上下关系会互换。
 func _entity_view_z_index(column: int, side: String, slot: int) -> int:
-	var row_from_top: int
-	if side == "z":
-		row_from_top = 0 if slot == BattleEngine.SLOT_TEAM_UP else 1
-	else:
-		row_from_top = 2 if slot == BattleEngine.SLOT_NORMAL else 3
-	return column * 4 + row_from_top + 1
+	return column * 4 + board_row_index(side, slot, _board_flipped) + 1
+
+
+## 该实体在「每列从上到下」的显示行号：0/1 = 上方阵营（默认 z），2/3 = 下方阵营（默认 p）。
+## 每个阵营内部：上方是组队位（靠外），下方是普通位（靠中间）。
+static func board_row_index(side: String, slot: int, flipped: bool) -> int:
+	var top_side: String = "p" if flipped else "z"
+	if side == top_side:
+		return 0 if slot == BattleEngine.SLOT_TEAM_UP else 1
+	return 2 if slot == BattleEngine.SLOT_NORMAL else 3
+
+
+## 每列从上到下的节点顺序（EnvLabel 固定在最上，其余四行按阵营镜像）。
+static func board_row_order(flipped: bool) -> Array[String]:
+	if flipped:
+		return ["EnvLabel", "PTeamButton", "PNormalButton", "ZNormalButton", "ZTeamButton"]
+	return ["EnvLabel", "ZTeamButton", "ZNormalButton", "PNormalButton", "PTeamButton"]
+
+
+## 按玩家阵营调整战斗盘朝向：玩家是 z 时把每列的行顺序镜像。
+## 按钮/实体视图/合法目标高亮/动画都挂在同一批节点上，重排后自动跟着走。
+func _apply_board_orientation() -> void:
+	_board_flipped = player_side == "z"
+	var order: Array[String] = board_row_order(_board_flipped)
+	for column_index: int in range(_board_columns.size()):
+		if column_index >= _board.get_child_count():
+			break
+		var column: Control = _board.get_child(column_index) as Control
+		if column == null:
+			continue
+		var content: VBoxContainer = column.get_node_or_null("Content") as VBoxContainer
+		if content == null:
+			continue
+		for target_index: int in range(order.size()):
+			var child: Node = content.get_node_or_null(order[target_index])
+			if child == null:
+				continue
+			content.move_child(child, target_index)
 # ----- 起手 -----
 
 func _show_mulligan() -> void:

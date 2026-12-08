@@ -28,6 +28,7 @@ const TEST_SCRIPTS: Array[String] = [
 	"res://tests/test_environment_grants.gd",
 	"res://tests/test_transform.gd",
 	"res://tests/test_determinism.gd",
+	"res://tests/test_board_orientation.gd",
 	"res://tests/test_recommended_decks.gd",
 	"res://tests/test_effect_parser.gd",
 	"res://tests/test_effect_runner.gd",
