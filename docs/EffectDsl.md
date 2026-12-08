@@ -338,7 +338,7 @@ shuffle_buried_positions(hero)
 | `remove_entity(target)` | 目标 | 移出战场，**不触发死亡/亡语** |
 | `deal_damage_each(target, d1[, d2, …])` | 目标数组、伤害序列 | 目标逐个承受对应伤害；伤害列表不够时重复最后一个 |
 | `damage_column(amount[, offset])` | 数值、可选相对列偏移 | 对基准列偏移位置结算：该列没有敌方实体则打敌方英雄，否则打更靠前的敌方实体 |
-| `damage_column_relative(amount, direction[, offset])` | 数值、`'left'`/`'right'`、可选偏移 | 以基准列为原点向某方向逐列造成伤害 |
+| `damage_column_relative(amount, direction[, offset])` | 数值、`'front'`/`'back'`、可选相对列偏移 | 打「基准列 + 偏移」那一列的**前排**（普通位）或**后排**（组队位）实体；该列只有一个敌人时无论前后都命中 |
 
 ### 4.2 数值与词缀
 
@@ -503,7 +503,7 @@ deal_damage(chosen, 3)
 - **默认要求可编入牌组**：没有显式写 `deck_includable` 条件时，匹配会自动排除不可编入牌组的牌（令牌等）；要包含令牌子请显式写 `deck_includable == false`。
 - 筛选写法错误不会崩，能力不生效并在运行错误里记录原因。
 
-```text
+```filter
 kind == 'spell' and rarity == 'rare'
 class == 'smarty' or class == 'guardian'
 keyword == 'team_up' and not tribe == 'pet'
@@ -515,7 +515,7 @@ cost <= 3 and kind == 'entity'
 
 用于场地关键词限制（`environment_keyword_filters`）等「只允许某类词缀」的场景：
 
-```text
+```filter
 amphibious
 amphibious and not frozen
 (amphibious or flying) and not demon
@@ -975,6 +975,311 @@ when enter:
 - 完整生命周期与选择器见 §3.4；墓碑不会在 `tombstone_enter` 时触发 `enter`。
 - 冻结墓碑：`when tombstone_enter: apply_buff(self, "frozen_tombstone")`（揭示时先获得 `frozen` 再入场）。
 
+### 11.16 变量与多异能
+
+```text
+# 变量按顺序覆盖；可存数值、字符串、目标或目标数组
+damage = 2
+damage = damage + 1
+deal_damage(chosen, damage)
+```
+
+```text
+# if 的块没有独立作用域：if 里赋的值在外面仍然有效
+x = 1
+if attack(self) > 2:
+	x = 3
+deal_damage(chosen, x)
+```
+
+```text
+# 变量决定循环次数
+times = 2
+repeat(times):
+	deal_damage(random_enemy, 1)
+```
+
+```text
+# 同一张卡可以写多个 when 块；也可以用 ; 写在同一行
+when die: gain_energy(2); when enter: buff_stats(self, 2, 0)
+```
+
+### 11.17 召唤与按列 / 按位置操作
+
+```text
+# 法术（顶层）：列是绝对列 1~5
+summon('gnoll', 1)
+summon('gnoll', 2, 4)
+summon('gnoll', 1, 5, 'no_enemy')
+```
+
+```text
+# 实体异能：列参数是相对自身列的偏移，在 [-1, 1] 列范围内随机尝试合法位置
+when die:
+	summon_matching("kind == 'entity' and cost <= 3", -1, 1)
+```
+
+```text
+# 按列伤害：基准列、基准列偏移 +1
+when enter:
+	damage_column(2)
+	damage_column(2, 1)
+```
+
+```text
+# 同列前后位：打基准列的普通位 / 打基准列左邻的组队位
+when enter:
+	damage_column_relative(2, 'front')
+	damage_column_relative(3, 'back', -1)
+```
+
+```text
+# 选一列后整列操作：该列双方全部消灭
+choose_column()
+destroy(entities_in_column(0, 0, 'both'))
+```
+
+```text
+# 移动：固定位置 / 先选实体再让玩家选落点
+when enter:
+	move_entity(event, 2, 0)
+
+choose(1, 'all_enemies')
+move_entity(chosen)
+```
+
+### 11.18 环境读写
+
+```text
+# 读当前列的环境：种类与归属方（初始环境无主，environment_owner 返回 neutral）
+when enter:
+	if environment_kind(self) == 'highground':
+		gain_energy(1)
+	if environment_owner(self) == 'enemy':
+		buff_stats(self, -1, 0)
+```
+
+```text
+# 实体异能：在自身左侧一列放置环境（受保护环境不可覆盖）
+when enter:
+	place_environment(-1, 'sunny_field')
+
+# 锦囊：选一列后清除该列环境（清回中立默认，不触发 environment_played）
+choose_column()
+clear_environment()
+```
+
+```text
+# 锦囊选列后读取该列环境种类
+choose_column()
+if environment_kind() == 'water':
+	deal_damage(entities_in_column(0, 0, 'both'), 2)
+```
+
+### 11.19 查询与挑选
+
+```text
+# 数值查询：最高/最低当前值，并列全返回；第三个参数是逐目标条件
+deal_damage(highest(all_enemies, 'attack'), 3)
+destroy(lowest(all_allies, 'health'))
+apply_buff(lowest(enemy_entities, 'defense'), 'frozen')
+apply_buff(highest(all_enemies, 'defense', health >= 5), 'frozen')
+```
+
+```text
+# 用卡牌筛选语法挑在场实体（范围可选：all_* / enemy_* / all / all_allies）
+destroy(entities_matching("class == 'guardian' and cost <= 3"))
+heal(entities_matching(all_allies, "tribe == 'pea'"), 2)
+deal_damage(entities_matching(enemy_entities, "keyword == 'frost'"), 1)
+```
+
+```text
+# choose_if：玩家先选，再按条件过滤（并列最高时由玩家自己挑一个）
+choose(1, 'enemy_entities')
+destroy(chosen_if(attack == highest_attack('enemy')))
+```
+
+```text
+# 基准列最靠前的敌方实体；没有则返回 null，用 is_entity 判空
+when enter:
+	if is_entity(front_enemy()):
+		deal_damage(front_enemy(), 2)
+```
+
+### 11.20 Buff / 词缀 / 临时增益
+
+```text
+apply_buff(self, 'frozen')
+remove_buff(self, 'frozen')
+apply_buff(target, 'spell_immune', 2)
+apply_buff(self, 'life_force')
+```
+
+```text
+# 弹回：施加瞬间先只判定自身死亡，存活则回手牌（手牌满则牌库顶）
+apply_buff(chosen, 'bounce')
+```
+
+```text
+# 临时增益：枚举攻击/生命/防御 + 可选临时词缀，回合结束整体移除
+temp_buff(chosen, 2, 1, 1, 'amphibious')
+temp_buff(chosen, -2, -2, 0)
+```
+
+```text
+# 词缀：带数值的词缀用第三个参数（已有同词缀则累加）
+give_keyword(self, 'first_strike', 2)
+give_keyword(self, 'invisible', 2)
+```
+
+```text
+# 内置 Buff 的施加/解除会触发事件，可以拿来计数
+when buff_applied:
+	gain_attack(1)
+when buff_removed:
+	add_marker('buff_removed', 1)
+```
+
+### 11.21 随机造牌 / 牌库顶 / 搜寻抽牌
+
+```text
+# 造牌进手牌 / 牌库（随机位置），可内联改费用、赋词缀、加数值
+add_random_cards_to_hand(hero, 2, "kind == 'spell'", -1)
+add_random_cards_to_deck(hero, 1, "kind == 'entity'", 0, 'frost', 1, 2, 1)
+```
+
+```text
+# 放到牌库顶（从数据库创造 / 把手牌里的塞回去）
+put_card_on_deck_top(hero, "kind == 'entity'")
+put_hand_card_on_deck_top(hero, "kind == 'spell'")
+```
+
+```text
+# 从牌库随机搜寻抽牌（指定阵营 / 带费用修正）
+draw_matching_cards(hero, 2, "kind == 'spell' and cost <= 3")
+draw_matching_cards(enemy_hero, 1, "class == 'guardian'", -1)
+```
+
+```text
+# 批量改手牌费用：阵营、筛选（空字符串 = 全部）、增减值
+reduce_hand_costs('ally', "kind == 'entity'", -1)
+```
+
+### 11.22 标志物
+
+```text
+# 自定义计数：每次友方实体死亡 +1，攒满 3 层换成抽 1 张
+when ally_die:
+	add_marker('死亡计数', 1)
+	if marker_count('死亡计数') >= 3:
+		remove_marker('死亡计数', 3)
+		draw_cards(1)
+```
+
+```text
+# 内置标志物：军阀点数（我方手牌实体 +攻/+血，打出时结算）
+add_marker('军阀点数', 2)
+```
+
+```text
+# 标志物支持指定英雄（第三/第二参数）
+add_marker('军阀点数', 2, enemy_hero)
+remove_marker('军阀点数', 1, enemy_hero)
+if marker_count('fatigue', enemy_hero) >= 3:
+	gain_energy(1)
+```
+
+- 内置标志物三个：`fatigue`（疲劳，引擎在牌库空抽牌失败时自动 +1，回合开始按层数造伤）、`军阀点数`、`中止抽牌`（非特殊阶段结束时引擎清零）。细节见 §10。
+
+### 11.23 伤害事件与来源事实
+
+```text
+# 受伤：damage_source 可能是实体、英雄句柄或 null，先判类型
+when damaged:
+	if is_entity(damage_source):
+		apply_buff(damage_source, 'hatred')
+
+# 带刺玫瑰式写法：友方受伤就消灭伤害来源实体
+when damaged(side == 'ally'):
+	if is_entity(damage_source):
+		destroy(damage_source)
+
+# 按伤害量分流（damage_amount 是扣完护盾后的有效伤害）
+when damaged(damage_amount >= 3):
+	draw_cards(1)
+```
+
+```text
+# damage_dealt：本实体打出了有效伤害，目标是数组
+when damage_dealt:
+	for_each(damage_targets) as t:
+		if class == 'hero':
+			gain_energy(1)
+		else:
+			give_keyword(t, 'frost')
+```
+
+```text
+# damage_dealt 也支持把数组直接传给可展开的原语
+when damage_dealt:
+	heal(damage_targets, 1)
+```
+
+- 区别：`damaged` 是「我（或友方）被打了」，默认只响应自己；`damage_dealt` 是「我打出了有效伤害」，从来源视角看目标数组。
+- `side` 事实取 `self`（事件目标就是自己）/ `ally`（同阵营其它实体）/ `enemy`；所以 `when damaged(side == 'ally')` 能监听**友方**受伤但不含自己。
+- `hero_damaged` 是英雄实际掉血（已扣护盾/免疫），事件目标是英雄句柄。
+
+### 11.24 成品卡牌范例
+
+终极地雷（双亡语 + 死亡时按列打伤害）：
+
+```text
+double_death_effects()
+when die:
+	deal_damage(random_enemy_in_column_or_hero, 5)
+```
+
+- 结算顺序：友方实体生命降到 1 以下 → 终极地雷（若仍存活）把该友方的 `die` 触发次数变成 2 → 连续触发两次 `die`（以及两次区域 `ally_die`）→ 移除实体。
+- 终极地雷自己死亡时，若没有另一张存活的终极地雷，它自己的亡语只触发一次。
+
+扁豆教授（入场顺序 + 召唤）：
+
+```text
+when enter(side != 'enemy'):
+	buff_stats(self, 1, 0)
+when enter:
+	summon('novice')
+	summon('novice')
+```
+
+- 多个 `when enter` 按**书写顺序**依次结算：先给自己加攻（光环式写法），再召唤两个新手；每次真实召唤都会再次经过入场事件。
+
+招聘专员（随机造牌进手牌并减费）：
+
+```text
+when enter:
+	add_random_cards_to_hand(hero, 2, "kind == 'spell'", -1)
+```
+
+带刺玫瑰（友方受伤就消灭来源）：
+
+```text
+when damaged(side == 'ally'):
+	if is_entity(damage_source):
+		destroy(damage_source)
+```
+
+芦荟队长（手牌被动）：见 §11.10。
+
+### 11.25 结算顺序速查
+
+- **多异能**：同一张卡的多个 `when` 块按书写顺序执行；同一个事件被多个监听者响应时，按 `entities` 里的实体顺序（入场顺序）。
+- **光环与召唤**：先执行光环/数值声明，再执行同一事件块里的召唤；新召唤出的实体重新参与事件（上面扁豆教授的例子）。
+- **底座与进化**：放置到 `base()` 实体上 → 先结算底座的 `mounted` → 再判断进化条件 → 触发 `evolved`；底座能力让新实体离场/死亡时不再触发进化。
+- **墓碑**：`tombstone_enter` 不触发 `enter`；揭示时先 `tombstone_reveal` 再 `enter`；`spell_phase_start` 先于墓碑揭示。
+- **死亡**：除战斗阶段「每列实体互击」外，其它时候满足死亡条件就在该效果事件结算完立刻死亡（见 `docs/BattleRules.md`「死亡判定时机」）。
+- **区域被动**：手牌/牌库里的卡只响应区域派发的事件，打出后在场上不再响应（§2.2）。
+
 ---
 
 ## 12. 与 UI / 拖拽出牌的约定
@@ -1064,7 +1369,10 @@ when enter:
 - `tests/test_battle_engine.gd`：整场战斗规则（事件、光环、进化、环境、延迟入场等）；
 - `tests/test_zone_passive.gd`：区域被动 `in_hand()` / `in_deck()`（含芦荟队长完整范例、编译包往返、`zone` 过滤、战斗内死亡触发）；
 - `tests/test_death_timing.gd`：死亡判定时机；
+- `tests/test_doc_examples.gd`：**文档示例自检**——把本文件所有 ```text 代码块喂给 `CardEffectScript.parse`，要求 0 解析错误。改文档里的示例后跑一次全套测试即可发现写坏的范例。
 - 无头运行：`Godot_v4.7.2-stable_win64_console.exe --headless --path <项目> --script res://tests/run_tests.gd`。
+
+> 代码块围栏约定：```text = 可直接解析的 DSL 片段（会进自检）；```filter = 卡牌/词缀筛选表达式；```csv = 数据文件片段。新增示例请按这个约定选围栏，否则会把筛选表达式误当 DSL 检查。
 
 ### 14.4 已知限制
 
