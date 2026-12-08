@@ -1,6 +1,6 @@
 english_name,chinese_name,kind,cost,attack,health,shield,class,rarity,keywords,tribes,ability,description,deck_includable,art_path,animation
 peashooter,豌豆射手,entity,1,1,2,0,grow,rare,,pea,,,1,,
-sunflower,向日葵,entity,1,0,1,0,solar,rare,,flower,when turn_start: gain_energy(1),回合开始：获得1点费用,1,,
+sunflower,向日葵,entity,1,0,1,0,solar,rare,team_up,flower,when turn_start: gain_energy(1),回合开始：获得1点费用,1,,
 cherry_bomb,樱桃炸弹,spell,5,0,0,0,bloom,rare,,"berry,fruit","choose_column(); deal_damage(entities_in_column(-1, 1, 'enemy'), 4)",对某一列打出：对该列以及相邻两列上的所有敌方实体造成4点伤害,1,,
 wall_nut,坚果,entity,1,0,6,0,guardian,rare,team_up,nut,,组队,1,,
 potato_mine,土豆地雷,entity,1,0,1,0,guardian,rare,team_up,root,when die: damage_column(2),组队 自身死亡时：对当前线路造成2点伤害,1,,
@@ -59,7 +59,7 @@ cattail,猫尾草,entity,3,3,2,0,smarty,rare,amphibious,animal,"when enter: deal
 winter_melon,冰西瓜,entity,6,4,6,0,smarty,rare,"overshoot:2,frost","fruit,melon,frozen","when enter: apply_buff(random_enemy, 'frozen')",溅射2 冰冻打击 入场时：对一个随机敌方实体施加 冰冻 debuff,1,,
 gold_magnet,吸金磁,entity,5,2,5,1,guardian,rare,,mushroom,"when enter: add_random_cards_to_deck(hero, 3, 'name == ""diamond"" and deck_includable == false'); aura_buff('enemy', '', -4, 4, false, '', 0, 0, -2); when die: draw_matching_cards(hero, 2, 'tribe == ""coin""'); evolve('cost >= 0'); when evolved: buff_stats(self, 4, 0); when evolved: give_keyword(self, 'bullseye', 0)",入场时：创造3张种类为钻石的卡牌随机塞入牌组中；光环效果：为所有敌方实体施加 防御力-2 的减益；自身死亡时：尝试从牌组中抽取2张符合（流派包含 金币）条件的牌到手牌；进化：若原本的友方实体费用大于-1：自身获得4点攻击力和添加必中词缀的持久增益,1,,
 spikerock,钢地刺,entity,5,4,4,1,guardian,rare,,root,"when damaged(damage_source_is_entity): if has_tribe('vehicle', damage_source) or has_tribe('barrel', damage_source): destroy(damage_source); when enter: if environment_kind() == 'spikeweed_zone': buff_stats(self, 2, 2)",受到伤害时：若伤害来源为实体，且该实体包含 载具 或 木桶 流派，则消灭该实体；入场时：若自身所处列的环境的种类为 地刺防区 则获得攻击力+2，生命值+2的持久增益 ,1,,
-cob_cannon,玉米加农炮,entity,5,4,5,0,solar,rare,,"vegetable,corn","when enter: buff_stats(entities_in_column(-1, 1, 'all'), -1, 0); evolve('keyword == ""team_up""'); when evolved:
+cob_cannon,玉米加农炮,entity,5,4,5,0,solar,rare,,"vegetable,corn","when enter: buff_stats(entities_in_column(-1, 1, 'enemy'), -1, 0); evolve('keyword == ""team_up""'); when evolved:
     choose(1, 'enemy_entities')
     destroy(chosen)",入场时：对自身所在列和相邻两列的所有实体施加 攻击力-1 的持久减益；进化：若原本的友方实体具备 组队 词缀，选择一个敌方实体，将其消灭,1,,
 imitater,模仿者,entity,4,0,2,0,bloom,rare,,root,"when enter(side == 'ally'): transform_into(self, event)",友方实体入场时：自身变形为种类与该友方实体的种类一致的实体,1,,
@@ -93,9 +93,10 @@ spikeweed_zone,地刺防区,environment,2,0,0,0,guardian,rare,,root,"when combat
 greedy_chomper,贪食大嘴花,entity,5,4,3,0,solar,rare,,venus_flytrap,"when enter: destroy(entities_matching(entities_in_column(0, 0, 'enemy'), 'attack < 5'));when turn_end: destroy(entities_matching(entities_in_column(0, 0, 'enemy'), 'attack < 3'));when die(side == 'enemy'): heal(hero,3)",打出消灭该线攻击小于5的僵尸，回合结束时消灭该线玫击不大于3的僵尸，场上有僵尸被消灭为英雄回复3点血量,1,,
 potatoboom_mine,爆破土豆地雷,entity,3,0,1,0,neutral,rare,team_up,root,when die: damage_column(6),被消灭对该线造成6点伤害,0,,
 roof,屋顶,environment,1,0,0,0,grow,rare,,planter,"when turn_end:summon('flower_pot',column_abs())",回合结束时：该线制造一个花盆在该线,1,,
-midnight_mushrooms,午夜菇地,environment,3,0,0,0,bloom,rare,,,"when enter(side == 'ally'):summon('puff_mushroom',1,5)",当在自己的线上打出一株植物后，可在另一条随机线上召唤一株1/1且组队的小喷菇,1,,
-,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,
+midnight_mushrooms,午夜菇地,environment,3,0,0,0,bloom,rare,,,"when enter(side == 'ally'):
+	summon_matching_other_column(""name == 'puff_shroom'"")",当在自己的线上打出一株植物后，可在另一条随机线上召唤一株1/1且组队的小喷菇,1,,
+,泳池,environment,,,,,,,,,,,,,
+,向日葵花田,environment,,,,,,,,,,,,,
 ,,,,,,,,,,,,,,,
 ,,,,,,,,,,,,,,,
 ,,,,,,,,,,,,,,,

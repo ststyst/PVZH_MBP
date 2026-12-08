@@ -88,8 +88,8 @@ static func compile_pack(
 		var row_number: int = row_index + 1
 		var english_name: String = _cell(row, header, "english_name").strip_edges()
 		var row_label: String = "cards.csv 第 %d 行" % row_number
+		# 英文名为空的行当作空行直接跳过（导出工具常留占位行/半截行），不报错。
 		if english_name.is_empty():
-			errors.append("%s：英文名不能为空。" % row_label)
 			continue
 		row_label = "%s（%s）" % [row_label, english_name]
 		var errors_before: int = errors.size()

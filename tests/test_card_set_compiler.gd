@@ -418,3 +418,35 @@ func test_trailing_blank_csv_rows_are_ignored() -> void:
 	assert_eq(int(result.get("card_count", 0)), 1, "只应有 1 张卡（空行被跳过）")
 	var joined: String = "\n".join(result.get("errors", []))
 	assert_eq(joined, "", "不应产生任何错误")
+
+func test_blank_english_name_rows_are_skipped() -> void:
+	_make_pack("blank_name", [
+		'test_kept,保留,entity,1,1,2,0,neutral,normal,"","","",""',
+		',坏行,entity,abc,-5,-1,0,不存在的职业,不存在的稀有度,"","","",""',
+		',,,,,,,,,,,,',
+	])
+	var result: Dictionary = _compile("blank_name")
+	assert_true(
+		bool(result.get("ok", false)),
+		"英文名为空的行应跳过而不是报错：%s" % [result.get("errors", [])]
+	)
+	assert_eq((result.get("errors", []) as Array).size(), 0, "不应产生任何错误")
+	assert_eq(int(result.get("card_count", 0)), 1, "只编译有英文名的那一行")
+	assert_eq((result.get("warnings", []) as Array).size(), 0, "被跳过的行不应产生警告")
+
+
+func test_hero_rows_with_blank_english_name_are_skipped() -> void:
+	var path: String = TEST_ROOT.path_join("heroes.csv")
+	_write_text(path, "english_name,chinese_name,faction,classes,special_cards\n")
+	var file: FileAccess = FileAccess.open(path, FileAccess.READ_WRITE)
+	assert_true(file != null, "应能写入测试英雄表")
+	if file != null:
+		file.seek_end()
+		file.store_string(",坏英雄,not_a_faction,不存在的职业\n")
+		file.store_string(",,,,\n")
+		file.close()
+	var heroes: Node = preload("res://scripts/core/hero_database.gd").new()
+	heroes.call("reload_from", path, null)
+	assert_eq((heroes.get("load_errors") as Array).size(), 0, "英文名为空的英雄行不应报错：%s" % [heroes.get("load_errors")])
+	assert_eq((heroes.call("all_hero_ids") as Array).size(), 0, "英文名为空的行不应载入")
+	heroes.free()

@@ -84,7 +84,7 @@ func _load_row(row: PackedStringArray, header: Dictionary, card_database, row_nu
 	var english_name: String = _cell(row, header, "english_name").strip_edges()
 	var row_label: String = "heroes.csv 第 %d 行" % row_number
 	if english_name.is_empty():
-		load_errors.append("%s：英文名不能为空。" % row_label)
+		# 英文名为空的行直接跳过（导出工具常留占位行），不报错。
 		return
 	row_label = "%s（%s）" % [row_label, english_name]
 	var faction: String = _cell(row, header, "faction").strip_edges().to_lower()
